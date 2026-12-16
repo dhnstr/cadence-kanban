@@ -1,0 +1,362 @@
+import fs from "node:fs";
+import path from "node:path";
+import { neon } from "@neondatabase/serverless";
+import { drizzle } from "drizzle-orm/neon-http";
+import { asc, eq } from "drizzle-orm";
+import { issuesTable, subtasksTable, commentsTable } from "./schema";
+import { SEED_ISSUES } from "./seed";
+import type {
+  Comment,
+  Issue,
+  IssuePriority,
+  IssueStatus,
+  PrState,
+  Subtask,
+  TeamId,
+} from "@/types/kanban";
+
+const DATA_DIR = path.join(process.cwd(), ".data");
+const DATA_FILE = path.join(DATA_DIR, "cadence.json");
+
+let memoryIssues: Issue[] | null = null;
+
+function cloneSeed(): Issue[] {
+  return JSON.parse(JSON.stringify(SEED_ISSUES)) as Issue[];
+}
+
+function readLocalStore(): Issue[] {
+  if (memoryIssues) return memoryIssues;
+  try {
+    if (fs.existsSync(DATA_FILE)) {
+      const raw = fs.readFileSync(DATA_FILE, "utf8");
+      memoryIssues = JSON.parse(raw) as Issue[];
+      return memoryIssues;
+    }
+  } catch {
+    // Fallback to in-memory on read-only environments
+  }
+  memoryIssues = cloneSeed();
+  writeLocalStore(memoryIssues);
+  return memoryIssues;
+}
+
+function writeLocalStore(issues: Issue[]): void {
+  memoryIssues = issues;
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(DATA_FILE, JSON.stringify(issues, null, 2), "utf8");
+  } catch {
+    // Serverless read-only fs: keep in-memory copy
+  }
+}
+
+function getPgDb() {
+  const url = process.env.DATABASE_URL?.trim();
+  if (!url) return null;
+  const sql = neon(url);
+  return drizzle(sql);
+}
+
+async function ensurePgSeeded(db: NonNullable<ReturnType<typeof getPgDb>>) {
+  const existing = await db.select({ id: issuesTable.id }).from(issuesTable).limit(1);
+  if (existing.length > 0) return;
+
+  for (const issue of SEED_ISSUES) {
+    await db.insert(issuesTable).values({
+      id: issue.id,
+      key: issue.key,
+      title: issue.title,
+      description: issue.description,
+      status: issue.status,
+      priority: issue.priority,
+      tag: issue.tag,
+      teamId: issue.teamId,
+      assigneeId: issue.assigneeId,
+      blockedByKey: issue.blockedByKey,
+      prNumber: issue.prNumber,
+      prState: issue.prState,
+      dueLabel: issue.dueLabel,
+      isDueToday: issue.isDueToday,
+      position: issue.position,
+    });
+    for (const sub of issue.subtasks) {
+      await db.insert(subtasksTable).values({
+        id: sub.id,
+        issueId: issue.id,
+        title: sub.title,
+        done: sub.done,
+        position: sub.position,
+      });
+    }
+    for (const cmt of issue.comments) {
+      await db.insert(commentsTable).values({
+        id: cmt.id,
+        issueId: issue.id,
+        authorId: cmt.authorId,
+        body: cmt.body,
+      });
+    }
+  }
+}
+
+export async function listIssues(): Promise<{ issues: Issue[]; storage: "postgres" | "local" }> {
+  const db = getPgDb();
+  if (!db) {
+    const items = readLocalStore().slice().sort((a, b) => a.position - b.position);
+    return { issues: items, storage: "local" };
+  }
+
+  await ensurePgSeeded(db);
+  const [rows, subs, cmts] = await Promise.all([
+    db.select().from(issuesTable).orderBy(asc(issuesTable.position)),
+    db.select().from(subtasksTable).orderBy(asc(subtasksTable.position)),
+    db.select().from(commentsTable).orderBy(asc(commentsTable.createdAt)),
+  ]);
+
+  const issues: Issue[] = rows.map((r) => ({
+    id: r.id,
+    key: r.key,
+    title: r.title,
+    description: r.description,
+    status: r.status as IssueStatus,
+    priority: r.priority as IssuePriority,
+    tag: r.tag,
+    teamId: r.teamId as TeamId,
+    assigneeId: r.assigneeId,
+    blockedByKey: r.blockedByKey,
+    prNumber: r.prNumber,
+    prState: r.prState as PrState,
+    dueLabel: r.dueLabel,
+    isDueToday: r.isDueToday,
+    position: r.position,
+    subtasks: subs
+      .filter((s) => s.issueId === r.id)
+      .map((s) => ({
+        id: s.id,
+        issueId: s.issueId,
+        title: s.title,
+        done: s.done,
+        position: s.position,
+      })),
+    comments: cmts
+      .filter((c) => c.issueId === r.id)
+      .map((c) => ({
+        id: c.id,
+        issueId: c.issueId,
+        authorId: c.authorId,
+        body: c.body,
+        createdAt: c.createdAt.toISOString(),
+      })),
+    createdAt: r.createdAt.toISOString(),
+    updatedAt: r.updatedAt.toISOString(),
+  }));
+
+  return { issues, storage: "postgres" };
+}
+
+export interface CreateIssueInput {
+  title: string;
+  description?: string;
+  status?: IssueStatus;
+  priority?: IssuePriority;
+  tag?: string;
+  teamId?: TeamId;
+  assigneeId?: string;
+  blockedByKey?: string | null;
+  dueLabel?: string;
+}
+
+export async function createIssue(input: CreateIssueInput): Promise<Issue> {
+  const { issues } = await listIssues();
+  const maxNum = issues.reduce((acc, item) => {
+    const n = Number.parseInt(item.key.replace("CAD-", ""), 10);
+    return Number.isFinite(n) && n > acc ? n : acc;
+  }, 151);
+
+  const status = input.status ?? "backlog";
+  const colCount = issues.filter((i) => i.status === status).length;
+  const now = new Date().toISOString();
+  const id = `iss-${Date.now()}`;
+  const key = `CAD-${maxNum + 1}`;
+  const dueLabel = input.dueLabel?.trim() || "Dec 29";
+
+  const created: Issue = {
+    id,
+    key,
+    title: input.title.trim(),
+    description: input.description?.trim() ?? "",
+    status,
+    priority: input.priority ?? "medium",
+    tag: input.tag?.trim() || "Core",
+    teamId: input.teamId ?? "core",
+    assigneeId: input.assigneeId ?? "dhanu",
+    blockedByKey: input.blockedByKey || null,
+    prNumber: null,
+    prState: null,
+    dueLabel,
+    isDueToday: dueLabel.toLowerCase() === "today",
+    position: colCount,
+    subtasks: [],
+    comments: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  const db = getPgDb();
+  if (!db) {
+    const list = readLocalStore();
+    list.push(created);
+    writeLocalStore(list);
+    return created;
+  }
+
+  await db.insert(issuesTable).values({
+    id: created.id,
+    key: created.key,
+    title: created.title,
+    description: created.description,
+    status: created.status,
+    priority: created.priority,
+    tag: created.tag,
+    teamId: created.teamId,
+    assigneeId: created.assigneeId,
+    blockedByKey: created.blockedByKey,
+    prNumber: null,
+    prState: null,
+    dueLabel: created.dueLabel,
+    isDueToday: created.isDueToday,
+    position: created.position,
+  });
+
+  return created;
+}
+
+export interface UpdateIssueInput {
+  title?: string;
+  description?: string;
+  status?: IssueStatus;
+  priority?: IssuePriority;
+  tag?: string;
+  teamId?: TeamId;
+  assigneeId?: string;
+  blockedByKey?: string | null;
+  dueLabel?: string;
+  position?: number;
+}
+
+export async function updateIssue(id: string, patch: UpdateIssueInput): Promise<Issue | null> {
+  const db = getPgDb();
+  const now = new Date().toISOString();
+
+  if (!db) {
+    const list = readLocalStore();
+    const idx = list.findIndex((i) => i.id === id);
+    if (idx === -1) return null;
+    const current = list[idx];
+    const nextDue = patch.dueLabel !== undefined ? patch.dueLabel : current.dueLabel;
+    const updated: Issue = {
+      ...current,
+      ...patch,
+      dueLabel: nextDue,
+      isDueToday: nextDue.toLowerCase() === "today",
+      updatedAt: now,
+    };
+    list[idx] = updated;
+    writeLocalStore(list);
+    return updated;
+  }
+
+  const updateFields: Record<string, unknown> = { updatedAt: new Date() };
+  if (patch.title !== undefined) updateFields.title = patch.title;
+  if (patch.description !== undefined) updateFields.description = patch.description;
+  if (patch.status !== undefined) updateFields.status = patch.status;
+  if (patch.priority !== undefined) updateFields.priority = patch.priority;
+  if (patch.tag !== undefined) updateFields.tag = patch.tag;
+  if (patch.teamId !== undefined) updateFields.teamId = patch.teamId;
+  if (patch.assigneeId !== undefined) updateFields.assigneeId = patch.assigneeId;
+  if (patch.blockedByKey !== undefined) updateFields.blockedByKey = patch.blockedByKey;
+  if (patch.dueLabel !== undefined) {
+    updateFields.dueLabel = patch.dueLabel;
+    updateFields.isDueToday = patch.dueLabel.toLowerCase() === "today";
+  }
+  if (patch.position !== undefined) updateFields.position = patch.position;
+
+  await db.update(issuesTable).set(updateFields).where(eq(issuesTable.id, id));
+  const { issues } = await listIssues();
+  return issues.find((i) => i.id === id) ?? null;
+}
+
+export async function deleteIssue(id: string): Promise<boolean> {
+  const db = getPgDb();
+  if (!db) {
+    const list = readLocalStore();
+    const next = list.filter((i) => i.id !== id);
+    if (next.length === list.length) return false;
+    writeLocalStore(next);
+    return true;
+  }
+  const deleted = await db.delete(issuesTable).where(eq(issuesTable.id, id)).returning({ id: issuesTable.id });
+  return deleted.length > 0;
+}
+
+export async function addSubtask(issueId: string, title: string): Promise<Subtask | null> {
+  const db = getPgDb();
+  const id = `sub-${Date.now()}`;
+  if (!db) {
+    const list = readLocalStore();
+    const issue = list.find((i) => i.id === issueId);
+    if (!issue) return null;
+    const sub: Subtask = { id, issueId, title: title.trim(), done: false, position: issue.subtasks.length };
+    issue.subtasks.push(sub);
+    issue.updatedAt = new Date().toISOString();
+    writeLocalStore(list);
+    return sub;
+  }
+
+  const existing = await db.select().from(subtasksTable).where(eq(subtasksTable.issueId, issueId));
+  const sub: Subtask = { id, issueId, title: title.trim(), done: false, position: existing.length };
+  await db.insert(subtasksTable).values(sub);
+  return sub;
+}
+
+export async function toggleSubtask(issueId: string, subtaskId: string, done: boolean): Promise<boolean> {
+  const db = getPgDb();
+  if (!db) {
+    const list = readLocalStore();
+    const issue = list.find((i) => i.id === issueId);
+    if (!issue) return false;
+    const sub = issue.subtasks.find((s) => s.id === subtaskId);
+    if (!sub) return false;
+    sub.done = done;
+    issue.updatedAt = new Date().toISOString();
+    writeLocalStore(list);
+    return true;
+  }
+
+  const updated = await db
+    .update(subtasksTable)
+    .set({ done })
+    .where(eq(subtasksTable.id, subtaskId))
+    .returning({ id: subtasksTable.id });
+  return updated.length > 0;
+}
+
+export async function addComment(issueId: string, authorId: string, body: string): Promise<Comment | null> {
+  const db = getPgDb();
+  const id = `cmt-${Date.now()}`;
+  const createdAt = new Date().toISOString();
+
+  if (!db) {
+    const list = readLocalStore();
+    const issue = list.find((i) => i.id === issueId);
+    if (!issue) return null;
+    const comment: Comment = { id, issueId, authorId, body: body.trim(), createdAt };
+    issue.comments.push(comment);
+    issue.updatedAt = createdAt;
+    writeLocalStore(list);
+    return comment;
+  }
+
+  await db.insert(commentsTable).values({ id, issueId, authorId, body: body.trim() });
+  return { id, issueId, authorId, body: body.trim(), createdAt };
+}
