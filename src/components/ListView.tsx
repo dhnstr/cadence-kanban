@@ -1,8 +1,10 @@
 "use client";
 
+import { useMemo } from "react";
 import type { Issue, IssuePriority, IssueStatus } from "@/types/kanban";
 import { COLUMNS, MEMBERS } from "@/types/kanban";
 import { PrioritySignal, StatusIcon } from "./PrioritySignal";
+import { SearchableSelect, type SelectOption } from "./SearchableSelect";
 
 interface ListViewProps {
   issues: Issue[];
@@ -11,16 +13,31 @@ interface ListViewProps {
 }
 
 export function ListView({ issues, onSelect, onUpdate }: ListViewProps) {
+  const statusOptions: SelectOption<IssueStatus>[] = useMemo(
+    () => COLUMNS.map((c) => ({ value: c.id, label: c.label, icon: <StatusIcon status={c.id} /> })),
+    []
+  );
+
+  const priorityOptions: SelectOption<IssuePriority>[] = useMemo(
+    () => [
+      { value: "urgent", label: "Urgent", icon: <PrioritySignal priority="urgent" /> },
+      { value: "high", label: "High", icon: <PrioritySignal priority="high" /> },
+      { value: "medium", label: "Medium", icon: <PrioritySignal priority="medium" /> },
+      { value: "low", label: "Low", icon: <PrioritySignal priority="low" /> },
+    ],
+    []
+  );
+
   return (
     <div className="p-6">
-      <div className="bg-white rounded-xl border border-zinc-200 overflow-hidden">
+      <div className="bg-white rounded-xl border border-zinc-200 overflow-visible">
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-zinc-200 bg-stone-50 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
               <th className="py-2.5 px-4 w-24">Key</th>
               <th className="py-2.5 px-4">Title</th>
-              <th className="py-2.5 px-4 w-36">Status</th>
-              <th className="py-2.5 px-4 w-32">Priority</th>
+              <th className="py-2.5 px-4 w-40">Status</th>
+              <th className="py-2.5 px-4 w-36">Priority</th>
               <th className="py-2.5 px-4 w-36">Assignee</th>
               <th className="py-2.5 px-4 w-24 text-right">Due</th>
             </tr>
@@ -39,7 +56,7 @@ export function ListView({ issues, onSelect, onUpdate }: ListViewProps) {
                     {issue.key}
                   </td>
                   <td className="py-3 px-4">
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-2.5 flex-wrap">
                       <span className="font-semibold text-zinc-900">
                         {issue.title}
                       </span>
@@ -59,51 +76,30 @@ export function ListView({ issues, onSelect, onUpdate }: ListViewProps) {
                     </div>
                   </td>
                   <td
-                    className="py-3 px-4"
+                    className="py-2 px-4"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <div className="inline-flex items-center gap-1.5">
-                      <StatusIcon status={issue.status} />
-                      <select
-                        aria-label={`Status for ${issue.key}`}
-                        value={issue.status}
-                        onChange={(e) =>
-                          onUpdate(issue.id, {
-                            status: e.target.value as IssueStatus,
-                          })
-                        }
-                        className="bg-transparent text-xs font-medium text-zinc-800 focus:outline-none cursor-pointer"
-                      >
-                        {COLUMNS.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    <SearchableSelect
+                      compact
+                      searchable={false}
+                      value={issue.status}
+                      options={statusOptions}
+                      onChange={(val) => onUpdate(issue.id, { status: val })}
+                      ariaLabel={`Status for ${issue.key}`}
+                    />
                   </td>
                   <td
-                    className="py-3 px-4"
+                    className="py-2 px-4"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <div className="inline-flex items-center gap-1.5">
-                      <PrioritySignal priority={issue.priority} />
-                      <select
-                        aria-label={`Priority for ${issue.key}`}
-                        value={issue.priority}
-                        onChange={(e) =>
-                          onUpdate(issue.id, {
-                            priority: e.target.value as IssuePriority,
-                          })
-                        }
-                        className="bg-transparent text-xs text-zinc-700 capitalize focus:outline-none cursor-pointer"
-                      >
-                        <option value="urgent">Urgent</option>
-                        <option value="high">High</option>
-                        <option value="medium">Medium</option>
-                        <option value="low">Low</option>
-                      </select>
-                    </div>
+                    <SearchableSelect
+                      compact
+                      searchable={false}
+                      value={issue.priority}
+                      options={priorityOptions}
+                      onChange={(val) => onUpdate(issue.id, { priority: val })}
+                      ariaLabel={`Priority for ${issue.key}`}
+                    />
                   </td>
                   <td className="py-3 px-4">
                     <div className="inline-flex items-center gap-2">

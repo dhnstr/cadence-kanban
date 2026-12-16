@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Menu, Plus, Search, X } from "lucide-react";
+import { LogIn, Menu, Plus, Search, X } from "lucide-react";
 import type {
   FocusFilter,
   Issue,
@@ -10,27 +10,36 @@ import type {
   TeamId,
   ViewMode,
 } from "@/types/kanban";
-import { COLUMNS, MEMBERS, TEAMS } from "@/types/kanban";
+import { COLUMNS, TEAMS } from "@/types/kanban";
+import type { SessionUser } from "@/lib/auth";
 import { StatusIcon } from "./PrioritySignal";
 import { KanbanCard } from "./KanbanCard";
 import { IssueDrawer } from "./IssueDrawer";
 import { CommandPalette } from "./CommandPalette";
 import { NewIssueModal } from "./NewIssueModal";
 import { ShortcutsModal } from "./ShortcutsModal";
+import { AuthModal } from "./AuthModal";
 import { ListView } from "./ListView";
 import { CycleView } from "./CycleView";
 
 interface CadenceAppProps {
   initialIssues: Issue[];
   storageMode: "postgres" | "local";
+  initialUser: SessionUser;
 }
 
-export function CadenceApp({ initialIssues, storageMode }: CadenceAppProps) {
+export function CadenceApp({
+  initialIssues,
+  storageMode,
+  initialUser,
+}: CadenceAppProps) {
   const [issues, setIssues] = useState<Issue[]>(initialIssues);
   const [viewMode, setViewMode] = useState<ViewMode>("board");
   const [focusFilter, setFocusFilter] = useState<FocusFilter>("all");
   const [activeTeam, setActiveTeam] = useState<TeamId | "all">("all");
-  const [currentUserId, setCurrentUserId] = useState<string>("dhanu");
+  const [currentUser, setCurrentUser] = useState<SessionUser>(initialUser);
+  const [showAuth, setShowAuth] = useState(false);
+  const currentUserId = currentUser.id;
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
   const [draggedIssueId, setDraggedIssueId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<IssueStatus | null>(null);
@@ -258,6 +267,7 @@ export function CadenceApp({ initialIssues, storageMode }: CadenceAppProps) {
       if (e.key === "Escape") {
         setShowPalette(false);
         setShowShortcuts(false);
+        setShowAuth(false);
         setNewIssueStatus(null);
         setSelectedIssueId(null);
         setMobileMenuOpen(false);
@@ -285,8 +295,7 @@ export function CadenceApp({ initialIssues, storageMode }: CadenceAppProps) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const currentMember =
-    MEMBERS.find((m) => m.id === currentUserId) ?? MEMBERS[0];
+  const currentMember = currentUser;
 
   const activeTeamName =
     activeTeam === "all"
@@ -433,9 +442,13 @@ export function CadenceApp({ initialIssues, storageMode }: CadenceAppProps) {
         })}
       </div>
 
-      {/* User / Storage Footer */}
-      <div className="p-3 border-t border-zinc-800 space-y-2">
-        <div className="flex items-center justify-between px-1">
+      {/* User / Auth Footer */}
+      <div className="p-3 border-t border-zinc-800">
+        <button
+          type="button"
+          onClick={() => setShowAuth(true)}
+          className="w-full p-1.5 rounded-lg hover:bg-zinc-800 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
+        >
           <div className="flex items-center gap-2.5 min-w-0">
             <span
               className="w-7 h-7 rounded-full border border-zinc-700 flex items-center justify-center text-[11px] font-bold text-white shrink-0"
@@ -444,25 +457,22 @@ export function CadenceApp({ initialIssues, storageMode }: CadenceAppProps) {
               {currentMember.initials}
             </span>
             <div className="min-w-0">
-              <select
-                aria-label="Active team member"
-                value={currentUserId}
-                onChange={(e) => setCurrentUserId(e.target.value)}
-                className="bg-transparent text-xs font-semibold text-white focus:outline-none cursor-pointer"
-              >
-                {MEMBERS.map((m) => (
-                  <option key={m.id} value={m.id} className="bg-zinc-900">
-                    {m.name}
-                  </option>
-                ))}
-              </select>
+              <div className="text-xs font-semibold text-white truncate">
+                {currentMember.name}
+                {currentMember.isGuest && (
+                  <span className="ml-1.5 text-[10px] font-normal text-zinc-400">
+                    (Guest)
+                  </span>
+                )}
+              </div>
               <div className="text-[11px] text-zinc-400 truncate">
                 {currentMember.role} ·{" "}
                 {storageMode === "postgres" ? "Neon Postgres" : "Local Store"}
               </div>
             </div>
           </div>
-        </div>
+          <LogIn className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+        </button>
       </div>
     </div>
   );
@@ -746,7 +756,7 @@ export function CadenceApp({ initialIssues, storageMode }: CadenceAppProps) {
           key={selectedIssue.id}
           issue={selectedIssue}
           allIssues={issues}
-          currentUserId={currentUserId}
+          currentUser={currentUser}
           onClose={() => setSelectedIssueId(null)}
           onUpdate={handleUpdateIssue}
           onDelete={handleDeleteIssue}
@@ -771,6 +781,7 @@ export function CadenceApp({ initialIssues, storageMode }: CadenceAppProps) {
         <NewIssueModal
           defaultStatus={newIssueStatus}
           defaultTeam={activeTeam === "all" ? "core" : activeTeam}
+          currentUser={currentUser}
           allIssues={issues}
           onClose={() => setNewIssueStatus(null)}
           onCreate={handleCreateIssue}
@@ -779,6 +790,14 @@ export function CadenceApp({ initialIssues, storageMode }: CadenceAppProps) {
 
       {showShortcuts && (
         <ShortcutsModal onClose={() => setShowShortcuts(false)} />
+      )}
+
+      {showAuth && (
+        <AuthModal
+          currentUser={currentUser}
+          onClose={() => setShowAuth(false)}
+          onSuccess={(user) => setCurrentUser(user)}
+        />
       )}
     </div>
   );

@@ -13,7 +13,7 @@ const SHORTCUTS = [
 export function ShortcutsModal({ onClose }: { onClose: () => void }) {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/40"
+      className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/40"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -21,7 +21,7 @@ export function ShortcutsModal({ onClose }: { onClose: () => void }) {
       <div
         role="dialog"
         aria-label="Keyboard shortcuts"
-        className="w-full max-w-md bg-white rounded-xl border border-zinc-300 shadow-2xl overflow-hidden"
+        className="animate-modal-enter w-full max-w-md bg-white rounded-xl border border-zinc-300 shadow-2xl overflow-hidden"
       >
         <div className="h-12 px-5 border-b border-zinc-200 flex items-center justify-between">
           <span className="text-sm font-bold text-zinc-900">Keyboard Shortcuts</span>

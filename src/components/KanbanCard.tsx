@@ -35,7 +35,7 @@ export function KanbanCard({
           onSelect(issue);
         }
       }}
-      className={`group relative w-full text-left bg-white rounded-lg p-3.5 cursor-pointer select-none transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+      className={`group relative w-full text-left bg-white rounded-lg p-3.5 cursor-pointer select-none transition-[border-color,transform,box-shadow] duration-150 active:scale-[0.985] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
         isSelected
           ? "border-[1.5px] border-blue-600 shadow-sm"
           : "border border-zinc-200 hover:border-zinc-300"

@@ -1,15 +1,17 @@
 "use client";
 
-import { useState } from "react";
-import { X, Trash2, Plus, Check, GitBranch, AlertTriangle } from "lucide-react";
+import { useMemo, useState } from "react";
+import { X, Trash2, Plus, Check, GitBranch } from "lucide-react";
 import type { Issue, IssuePriority, IssueStatus } from "@/types/kanban";
 import { COLUMNS, MEMBERS } from "@/types/kanban";
+import type { SessionUser } from "@/lib/auth";
 import { PrioritySignal, StatusIcon } from "./PrioritySignal";
+import { SearchableSelect, type SelectOption } from "./SearchableSelect";
 
 interface IssueDrawerProps {
   issue: Issue;
   allIssues: Issue[];
-  currentUserId: string;
+  currentUser: SessionUser;
   onClose: () => void;
   onUpdate: (id: string, patch: Partial<Issue>) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
@@ -21,7 +23,7 @@ interface IssueDrawerProps {
 export function IssueDrawer({
   issue,
   allIssues,
-  currentUserId,
+  currentUser,
   onClose,
   onUpdate,
   onDelete,
@@ -43,6 +45,63 @@ export function IssueDrawer({
     .replace(/(^-|-$)/g, "")
     .slice(0, 28)}`;
 
+  const memberList = useMemo(() => {
+    const exists = MEMBERS.some((m) => m.id === currentUser.id);
+    return exists ? MEMBERS : [...MEMBERS, currentUser];
+  }, [currentUser]);
+
+  const statusOptions: SelectOption<IssueStatus>[] = useMemo(
+    () =>
+      COLUMNS.map((c) => ({
+        value: c.id,
+        label: c.label,
+        icon: <StatusIcon status={c.id} />,
+      })),
+    []
+  );
+
+  const assigneeOptions: SelectOption<string>[] = useMemo(
+    () =>
+      memberList.map((m) => ({
+        value: m.id,
+        label: m.name,
+        description: m.role,
+        icon: (
+          <span
+            className="w-4 h-4 rounded-full text-[8px] font-bold text-white inline-flex items-center justify-center shrink-0"
+            style={{ backgroundColor: m.color }}
+          >
+            {m.initials}
+          </span>
+        ),
+      })),
+    [memberList]
+  );
+
+  const priorityOptions: SelectOption<IssuePriority>[] = useMemo(
+    () => [
+      { value: "urgent", label: "Urgent", icon: <PrioritySignal priority="urgent" /> },
+      { value: "high", label: "High", icon: <PrioritySignal priority="high" /> },
+      { value: "medium", label: "Medium", icon: <PrioritySignal priority="medium" /> },
+      { value: "low", label: "Low", icon: <PrioritySignal priority="low" /> },
+    ],
+    []
+  );
+
+  const blockerOptions: SelectOption<string>[] = useMemo(
+    () => [
+      { value: "", label: "None" },
+      ...allIssues
+        .filter((i) => i.id !== issue.id)
+        .map((i) => ({
+          value: i.key,
+          label: i.key,
+          description: i.title.slice(0, 32),
+        })),
+    ],
+    [allIssues, issue.id]
+  );
+
   const handleCopyBranch = async () => {
     try {
       await navigator.clipboard.writeText(branchSlug);
@@ -55,37 +114,30 @@ export function IssueDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex justify-end bg-zinc-950/35"
+      className="animate-fade-in fixed inset-0 z-40 flex justify-end bg-zinc-950/35"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <aside
         aria-label={`Issue ${issue.key}`}
-        className="w-full max-w-[540px] h-full bg-white border-l border-zinc-200 flex flex-col overflow-hidden"
+        className="animate-drawer-enter w-full max-w-[540px] h-full bg-white border-l border-zinc-200 flex flex-col overflow-hidden"
       >
         {/* Header */}
-        <div className="h-14 px-6 border-b border-zinc-200 flex items-center justify-between shrink-0">
+        <div className="h-14 px-6 border-b border-zinc-200 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3">
             <span className="font-mono text-xs font-semibold text-zinc-500">
               {issue.key}
             </span>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-zinc-100 text-xs font-semibold text-zinc-800">
-              <StatusIcon status={issue.status} />
-              <select
-                aria-label="Issue status"
+            <div className="w-36">
+              <SearchableSelect
+                compact
+                searchable={false}
                 value={issue.status}
-                onChange={(e) =>
-                  onUpdate(issue.id, { status: e.target.value as IssueStatus })
-                }
-                className="bg-transparent focus:outline-none cursor-pointer"
-              >
-                {COLUMNS.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
+                options={statusOptions}
+                onChange={(val) => onUpdate(issue.id, { status: val })}
+                ariaLabel="Issue status"
+              />
             </div>
           </div>
 
@@ -94,7 +146,7 @@ export function IssueDrawer({
               type="button"
               onClick={handleCopyBranch}
               title="Copy Git branch name"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-zinc-200 text-xs font-mono text-zinc-600 hover:bg-zinc-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-zinc-200 text-xs font-mono text-zinc-600 hover:bg-zinc-50 cursor-pointer transition-transform active:scale-[0.98]"
             >
               {copiedBranch ? (
                 <>
@@ -112,7 +164,7 @@ export function IssueDrawer({
               type="button"
               onClick={() => onDelete(issue.id)}
               title="Delete issue"
-              className="p-1.5 rounded-md text-zinc-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+              className="p-1.5 rounded-md text-zinc-400 hover:text-red-600 hover:bg-red-50 cursor-pointer transition-colors"
             >
               <Trash2 className="w-4 h-4" />
             </button>
@@ -120,7 +172,7 @@ export function IssueDrawer({
               type="button"
               onClick={onClose}
               aria-label="Close drawer"
-              className="p-1.5 rounded-md text-zinc-500 hover:bg-zinc-100 cursor-pointer"
+              className="p-1.5 rounded-md text-zinc-500 hover:bg-zinc-100 cursor-pointer transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -158,66 +210,40 @@ export function IssueDrawer({
 
           {/* Metadata Box */}
           <div className="rounded-lg border border-zinc-200 bg-stone-50 p-4 grid grid-cols-2 gap-3 text-xs">
-            <label className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1">
               <span className="text-zinc-500 font-medium">Assignee</span>
-              <select
+              <SearchableSelect
                 value={issue.assigneeId}
-                onChange={(e) => onUpdate(issue.id, { assigneeId: e.target.value })}
-                className="bg-white border border-zinc-200 rounded-md px-2.5 py-1.5 text-zinc-900 font-medium focus:outline-none focus:ring-2 focus:ring-blue-600"
-              >
-                {MEMBERS.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name} ({m.role})
-                  </option>
-                ))}
-              </select>
-            </label>
+                options={assigneeOptions}
+                onChange={(val) => onUpdate(issue.id, { assigneeId: val })}
+                searchPlaceholder="Find engineer..."
+                ariaLabel="Issue assignee"
+              />
+            </div>
 
-            <label className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1">
               <span className="text-zinc-500 font-medium">Priority</span>
-              <div className="flex items-center gap-2 bg-white border border-zinc-200 rounded-md px-2.5 py-1.5">
-                <PrioritySignal priority={issue.priority} />
-                <select
-                  value={issue.priority}
-                  onChange={(e) =>
-                    onUpdate(issue.id, { priority: e.target.value as IssuePriority })
-                  }
-                  className="flex-1 bg-transparent text-zinc-900 font-medium focus:outline-none"
-                >
-                  <option value="urgent">Urgent</option>
-                  <option value="high">High</option>
-                  <option value="medium">Medium</option>
-                  <option value="low">Low</option>
-                </select>
-              </div>
-            </label>
+              <SearchableSelect
+                searchable={false}
+                value={issue.priority}
+                options={priorityOptions}
+                onChange={(val) => onUpdate(issue.id, { priority: val })}
+                ariaLabel="Issue priority"
+              />
+            </div>
 
-            <label className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1">
               <span className="text-zinc-500 font-medium">Blocked by</span>
-              <div className="flex items-center gap-1.5 bg-white border border-zinc-200 rounded-md px-2.5 py-1.5">
-                {issue.blockedByKey && (
-                  <AlertTriangle className="w-3.5 h-3.5 text-red-600 shrink-0" />
-                )}
-                <select
-                  value={issue.blockedByKey ?? ""}
-                  onChange={(e) =>
-                    onUpdate(issue.id, {
-                      blockedByKey: e.target.value || null,
-                    })
-                  }
-                  className="flex-1 bg-transparent text-zinc-900 font-medium focus:outline-none"
-                >
-                  <option value="">None</option>
-                  {allIssues
-                    .filter((i) => i.id !== issue.id)
-                    .map((i) => (
-                      <option key={i.id} value={i.key}>
-                        {i.key} — {i.title.slice(0, 24)}
-                      </option>
-                    ))}
-                </select>
-              </div>
-            </label>
+              <SearchableSelect
+                value={issue.blockedByKey ?? ""}
+                options={blockerOptions}
+                onChange={(val) =>
+                  onUpdate(issue.id, { blockedByKey: val || null })
+                }
+                searchPlaceholder="Search issue key..."
+                ariaLabel="Blocked by issue"
+              />
+            </div>
 
             <label className="flex flex-col gap-1">
               <span className="text-zinc-500 font-medium">Target Date</span>
@@ -230,7 +256,7 @@ export function IssueDrawer({
                     onUpdate(issue.id, { dueLabel: val });
                   }
                 }}
-                className="bg-white border border-zinc-200 rounded-md px-2.5 py-1.5 text-zinc-900 font-medium focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="h-8 bg-white border border-zinc-200 rounded-md px-2.5 text-zinc-900 font-medium focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
             </label>
           </div>
@@ -244,7 +270,7 @@ export function IssueDrawer({
               {totalSubs > 0 && (
                 <div className="w-28 h-1.5 rounded-full bg-zinc-200 overflow-hidden">
                   <div
-                    className="h-full bg-blue-600 rounded-full transition-all duration-150"
+                    className="h-full bg-blue-600 rounded-full transition-all duration-200"
                     style={{ width: `${Math.round((doneSubs / totalSubs) * 100)}%` }}
                   />
                 </div>
@@ -255,7 +281,7 @@ export function IssueDrawer({
               {issue.subtasks.map((sub) => (
                 <label
                   key={sub.id}
-                  className="flex items-center gap-2.5 px-3 py-2 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 cursor-pointer"
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 cursor-pointer transition-colors"
                 >
                   <input
                     type="checkbox"
@@ -293,7 +319,7 @@ export function IssueDrawer({
               />
               <button
                 type="submit"
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-zinc-900 text-white text-xs font-semibold hover:bg-zinc-800 cursor-pointer"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-zinc-900 text-white text-xs font-semibold hover:bg-zinc-800 cursor-pointer transition-transform active:scale-[0.98]"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Add
@@ -313,7 +339,8 @@ export function IssueDrawer({
               )}
               {issue.comments.map((cmt) => {
                 const author =
-                  MEMBERS.find((m) => m.id === cmt.authorId) ?? MEMBERS[0];
+                  memberList.find((m) => m.id === cmt.authorId) ??
+                  (cmt.authorId === currentUser.id ? currentUser : MEMBERS[0]);
                 return (
                   <div
                     key={cmt.id}
@@ -360,13 +387,13 @@ export function IssueDrawer({
                 rows={2}
                 value={commentBody}
                 onChange={(e) => setCommentBody(e.target.value)}
-                placeholder={`Comment as ${MEMBERS.find((m) => m.id === currentUserId)?.name ?? "Dhanu"}...`}
+                placeholder={`Comment as ${currentUser.name}...`}
                 className="w-full text-[13px] px-3 py-2 rounded-lg border border-zinc-200 focus:outline-none focus:ring-2 focus:ring-blue-600 resize-none"
               />
               <div className="flex justify-end">
                 <button
                   type="submit"
-                  className="px-3.5 py-1.5 rounded-md bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-md bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 cursor-pointer transition-transform active:scale-[0.98]"
                 >
                   Save comment
                 </button>
