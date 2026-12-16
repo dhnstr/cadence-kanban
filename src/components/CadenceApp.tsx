@@ -611,7 +611,7 @@ export function CadenceApp({
         {/* Workspace Canvas */}
         <main className="flex-1 overflow-auto">
           {viewMode === "board" && (
-            <div key="view-board" className="animate-view-enter h-full">
+            <div key="view-board" className="animate-fade-in h-full">
               <KanbanBoard
                 allIssues={issues}
                 filteredIssues={filteredIssues}

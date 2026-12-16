@@ -1,15 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   DndContext,
   DragOverlay,
   KeyboardSensor,
   PointerSensor,
-  closestCorners,
+  pointerWithin,
+  rectIntersection,
   useDroppable,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
   type DragOverEvent,
   type DragStartEvent,
@@ -129,15 +132,27 @@ export function KanbanBoard({
 }: KanbanBoardProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [activeWidth, setActiveWidth] = useState<number | null>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
-      activationConstraint: { distance: 5 },
+      activationConstraint: { distance: 8 },
     }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     })
   );
+
+  // Pointer-first collision so cards never jump to another column unless the pointer is inside it
+  const collisionDetection: CollisionDetection = (args) => {
+    const pointerCollisions = pointerWithin(args);
+    if (pointerCollisions.length > 0) return pointerCollisions;
+    return rectIntersection(args);
+  };
 
   const activeIssue = activeId
     ? allIssues.find((i) => i.id === activeId) ?? null
@@ -209,7 +224,7 @@ export function KanbanBoard({
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={closestCorners}
+      collisionDetection={collisionDetection}
       onDragStart={handleDragStart}
       onDragOver={handleDragOver}
       onDragEnd={handleDragEnd}
@@ -231,22 +246,26 @@ export function KanbanBoard({
         ))}
       </div>
 
-      <DragOverlay
-        dropAnimation={{
-          duration: 160,
-          easing: "cubic-bezier(0.16, 1, 0.3, 1)",
-        }}
-      >
-        {activeIssue ? (
-          <div style={activeWidth ? { width: activeWidth } : undefined}>
-            <KanbanCardContent
-              issue={activeIssue}
-              isSelected={selectedIssueId === activeIssue.id}
-              isOverlay
-            />
-          </div>
-        ) : null}
-      </DragOverlay>
+      {mounted &&
+        createPortal(
+          <DragOverlay
+            dropAnimation={{
+              duration: 180,
+              easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+            }}
+          >
+            {activeIssue ? (
+              <div style={activeWidth ? { width: activeWidth } : undefined}>
+                <KanbanCardContent
+                  issue={activeIssue}
+                  isSelected={selectedIssueId === activeIssue.id}
+                  isOverlay
+                />
+              </div>
+            ) : null}
+          </DragOverlay>,
+          document.body
+        )}
     </DndContext>
   );
 }
