@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { LogIn, Menu, Plus, Search, X } from "lucide-react";
 import type {
   FocusFilter,
@@ -12,8 +13,7 @@ import type {
 } from "@/types/kanban";
 import { COLUMNS, TEAMS } from "@/types/kanban";
 import type { SessionUser } from "@/lib/auth";
-import { StatusIcon } from "./PrioritySignal";
-import { KanbanCard } from "./KanbanCard";
+import { KanbanBoard } from "./KanbanBoard";
 import { IssueDrawer } from "./IssueDrawer";
 import { CommandPalette } from "./CommandPalette";
 import { NewIssueModal } from "./NewIssueModal";
@@ -21,6 +21,7 @@ import { ShortcutsModal } from "./ShortcutsModal";
 import { AuthModal } from "./AuthModal";
 import { ListView } from "./ListView";
 import { CycleView } from "./CycleView";
+import { Toast, type ToastMessage } from "./Toast";
 
 interface CadenceAppProps {
   initialIssues: Issue[];
@@ -39,15 +40,14 @@ export function CadenceApp({
   const [activeTeam, setActiveTeam] = useState<TeamId | "all">("all");
   const [currentUser, setCurrentUser] = useState<SessionUser>(initialUser);
   const [showAuth, setShowAuth] = useState(false);
-  const currentUserId = currentUser.id;
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
-  const [draggedIssueId, setDraggedIssueId] = useState<string | null>(null);
-  const [dragOverCol, setDragOverCol] = useState<IssueStatus | null>(null);
   const [showPalette, setShowPalette] = useState(false);
   const [newIssueStatus, setNewIssueStatus] = useState<IssueStatus | null>(null);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  const currentUserId = currentUser.id;
 
   const selectedIssue = useMemo(
     () => issues.find((i) => i.id === selectedIssueId) ?? null,
@@ -91,10 +91,15 @@ export function CadenceApp({
     [teamFiltered, currentUserId]
   );
 
-  const showError = useCallback((msg: string) => {
-    setErrorBanner(msg);
-    setTimeout(() => setErrorBanner(null), 3500);
+  const notify = useCallback((text: string, tone: "success" | "error" = "success") => {
+    setToast({ id: Date.now(), text, tone });
+    setTimeout(() => setToast(null), 2800);
   }, []);
+
+  const showError = useCallback(
+    (msg: string) => notify(msg, "error"),
+    [notify]
+  );
 
   const handleUpdateIssue = useCallback(
     async (id: string, patch: Partial<Issue>) => {
@@ -114,12 +119,17 @@ export function CadenceApp({
         setIssues((prev) =>
           prev.map((item) => (item.id === id ? data.issue : item))
         );
+        if (patch.status) {
+          const colLabel =
+            COLUMNS.find((c) => c.id === patch.status)?.label ?? patch.status;
+          notify(`Moved ${data.issue.key} to ${colLabel}`);
+        }
       } catch {
         setIssues(snapshot);
         showError("Could not sync change — rolled back to previous state.");
       }
     },
-    [issues, showError]
+    [issues, notify, showError]
   );
 
   const handleCreateIssue = useCallback(
@@ -146,8 +156,9 @@ export function CadenceApp({
       const data = (await res.json()) as { issue: Issue };
       setIssues((prev) => [...prev, data.issue]);
       setSelectedIssueId(data.issue.id);
+      notify(`Created ${data.issue.key}`);
     },
-    [showError]
+    [notify, showError]
   );
 
   const handleDeleteIssue = useCallback(
@@ -525,6 +536,16 @@ export function CadenceApp({
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
+            {currentUser.isGuest && (
+              <Link
+                href="/login"
+                className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-zinc-200 bg-white text-xs font-semibold text-zinc-700 hover:bg-zinc-50 transition-colors"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                Sign in
+              </Link>
+            )}
+
             {/* View Switcher */}
             <div
               role="tablist"
@@ -622,131 +643,38 @@ export function CadenceApp({
           </button>
         </div>
 
-        {errorBanner && (
-          <div
-            role="alert"
-            className="px-6 py-2 bg-red-50 border-b border-red-200 text-xs font-medium text-red-700"
-          >
-            {errorBanner}
-          </div>
-        )}
-
         {/* Workspace Canvas */}
         <main className="flex-1 overflow-auto">
           {viewMode === "board" && (
-            <div className="p-4 sm:p-6 flex gap-3.5 min-w-max lg:min-w-0 lg:grid lg:grid-cols-4 h-full items-start">
-              {COLUMNS.map((col) => {
-                const colIssues = filteredIssues.filter(
-                  (i) => i.status === col.id
-                );
-                const count = colIssues.length;
-                const wip = col.wipLimit;
-                const ratio = wip ? Math.min(1, count / wip) : count ? 0.5 : 0;
-                const overWip = wip !== null && count > wip;
-                const isDropTarget = dragOverCol === col.id;
-
-                return (
-                  <section
-                    key={col.id}
-                    aria-label={`${col.label} column`}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      setDragOverCol(col.id);
-                    }}
-                    onDragLeave={() => setDragOverCol(null)}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      setDragOverCol(null);
-                      const id =
-                        e.dataTransfer.getData("text/plain") || draggedIssueId;
-                      setDraggedIssueId(null);
-                      if (!id) return;
-                      const existing = issues.find((i) => i.id === id);
-                      if (existing && existing.status !== col.id) {
-                        handleUpdateIssue(id, { status: col.id });
-                      }
-                    }}
-                    className={`w-[286px] lg:w-auto rounded-[10px] p-2 transition-colors ${
-                      isDropTarget
-                        ? "bg-blue-50/80 ring-2 ring-blue-500/40"
-                        : "bg-[#ecece9]"
-                    }`}
-                  >
-                    {/* Column Header + WIP bar */}
-                    <div className="px-1.5 pt-1 pb-2">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <StatusIcon status={col.id} />
-                          <h2 className="text-[13px] font-bold text-zinc-900">
-                            {col.label}
-                          </h2>
-                        </div>
-                        <span
-                          className={`font-mono text-[11.5px] font-semibold ${
-                            overWip ? "text-red-600" : "text-zinc-500"
-                          }`}
-                        >
-                          {count}
-                          {wip ? ` / ${wip}` : ""}
-                        </span>
-                      </div>
-                      <div className="mt-2 h-[2px] w-full rounded-full bg-zinc-300/70 overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-150 ${
-                            overWip
-                              ? "bg-red-600"
-                              : col.id === "in_progress"
-                                ? "bg-blue-600"
-                                : col.id === "in_review"
-                                  ? "bg-amber-600"
-                                  : col.id === "done"
-                                    ? "bg-green-600"
-                                    : "bg-zinc-500"
-                          }`}
-                          style={{ width: `${Math.round(ratio * 100)}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Cards */}
-                    <div className="space-y-2">
-                      {colIssues.map((issue) => (
-                        <KanbanCard
-                          key={issue.id}
-                          issue={issue}
-                          isSelected={selectedIssueId === issue.id}
-                          onSelect={(iss) => setSelectedIssueId(iss.id)}
-                          onDragStart={(e, id) => {
-                            setDraggedIssueId(id);
-                            e.dataTransfer.setData("text/plain", id);
-                            e.dataTransfer.effectAllowed = "move";
-                          }}
-                        />
-                      ))}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setNewIssueStatus(col.id)}
-                      className="mt-2 w-full py-1.5 px-2 rounded-md text-left text-xs font-semibold text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/60 cursor-pointer transition-colors"
-                    >
-                      + Add issue
-                    </button>
-                  </section>
-                );
-              })}
+            <div key="view-board" className="animate-view-enter h-full">
+              <KanbanBoard
+                allIssues={issues}
+                filteredIssues={filteredIssues}
+                selectedIssueId={selectedIssueId}
+                onSelectIssue={(iss) => setSelectedIssueId(iss.id)}
+                onMoveIssue={(id, targetStatus) =>
+                  handleUpdateIssue(id, { status: targetStatus })
+                }
+                onAddIssueInColumn={(status) => setNewIssueStatus(status)}
+              />
             </div>
           )}
 
           {viewMode === "list" && (
-            <ListView
-              issues={filteredIssues}
-              onSelect={(iss) => setSelectedIssueId(iss.id)}
-              onUpdate={handleUpdateIssue}
-            />
+            <div key="view-list" className="animate-view-enter">
+              <ListView
+                issues={filteredIssues}
+                onSelect={(iss) => setSelectedIssueId(iss.id)}
+                onUpdate={handleUpdateIssue}
+              />
+            </div>
           )}
 
-          {viewMode === "cycle" && <CycleView issues={teamFiltered} />}
+          {viewMode === "cycle" && (
+            <div key="view-cycle" className="animate-view-enter">
+              <CycleView issues={teamFiltered} />
+            </div>
+          )}
         </main>
       </div>
 
@@ -796,9 +724,14 @@ export function CadenceApp({
         <AuthModal
           currentUser={currentUser}
           onClose={() => setShowAuth(false)}
-          onSuccess={(user) => setCurrentUser(user)}
+          onSuccess={(user) => {
+            setCurrentUser(user);
+            notify(`Signed in as ${user.name}`);
+          }}
         />
       )}
+
+      <Toast toast={toast} />
     </div>
   );
 }

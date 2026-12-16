@@ -1,11 +1,11 @@
 @import "tailwindcss";
 
 :root {
-  --bg-canvas: #f5f5f4;
-  --bg-well: #ecece9;
+  --bg-canvas: #f6f6f4;
+  --bg-well: #ededeb;
   --bg-surface: #ffffff;
   --bg-surface-sub: #fafaf9;
-  --bg-sidebar: #18181b;
+  --bg-sidebar: #161618;
   --ink-primary: #18181b;
   --ink-secondary: #52525b;
   --ink-muted: #71717a;
@@ -31,12 +31,39 @@ body {
   font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+/* Crisp thin scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #d4d4d8;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #a1a1aa;
+}
+
 @keyframes fade-in {
   from {
     opacity: 0;
   }
   to {
     opacity: 1;
+  }
+}
+
+@keyframes view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
@@ -71,8 +98,23 @@ body {
   }
 }
 
+@keyframes toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .animate-fade-in {
   animation: fade-in 160ms var(--ease-out-expo) both;
+}
+
+.animate-view-enter {
+  animation: view-enter 220ms var(--ease-out-expo) both;
 }
 
 .animate-modal-enter {
@@ -86,6 +128,10 @@ body {
 .animate-popover-enter {
   transform-origin: top center;
   animation: popover-enter 160ms var(--ease-out-expo) both;
+}
+
+.animate-toast-enter {
+  animation: toast-enter 200ms var(--ease-out-expo) both;
 }
 
 @media (prefers-reduced-motion: reduce) {

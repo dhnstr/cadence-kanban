@@ -1,5 +1,7 @@
 "use client";
 
+import { useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import type { Issue } from "@/types/kanban";
 import { MEMBERS } from "@/types/kanban";
 import { PrioritySignal } from "./PrioritySignal";
@@ -8,15 +10,18 @@ interface KanbanCardProps {
   issue: Issue;
   isSelected: boolean;
   onSelect: (issue: Issue) => void;
-  onDragStart: (e: React.DragEvent, issueId: string) => void;
+  isOverlay?: boolean;
 }
 
-export function KanbanCard({
+export function KanbanCardContent({
   issue,
   isSelected,
-  onSelect,
-  onDragStart,
-}: KanbanCardProps) {
+  isOverlay = false,
+}: {
+  issue: Issue;
+  isSelected: boolean;
+  isOverlay?: boolean;
+}) {
   const assignee = MEMBERS.find((m) => m.id === issue.assigneeId) ?? MEMBERS[0];
   const doneSubs = issue.subtasks.filter((s) => s.done).length;
   const totalSubs = issue.subtasks.length;
@@ -24,21 +29,12 @@ export function KanbanCard({
 
   return (
     <div
-      role="button"
-      tabIndex={0}
-      draggable
-      onDragStart={(e) => onDragStart(e, issue.id)}
-      onClick={() => onSelect(issue)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onSelect(issue);
-        }
-      }}
-      className={`group relative w-full text-left bg-white rounded-lg p-3.5 cursor-pointer select-none transition-[border-color,transform,box-shadow] duration-150 active:scale-[0.985] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-        isSelected
-          ? "border-[1.5px] border-blue-600 shadow-sm"
-          : "border border-zinc-200 hover:border-zinc-300"
+      className={`group relative w-full text-left bg-white rounded-lg p-3.5 select-none transition-[border-color,box-shadow] duration-150 ${
+        isOverlay
+          ? "border-[1.5px] border-blue-600 shadow-2xl rotate-[1.2deg] scale-[1.02] cursor-grabbing"
+          : isSelected
+            ? "border-[1.5px] border-blue-600 shadow-sm cursor-pointer"
+            : "border border-zinc-200/90 hover:border-zinc-300 shadow-[0_1px_2px_rgba(0,0,0,0.03)] cursor-grab active:cursor-grabbing"
       }`}
     >
       {issue.blockedByKey && (
@@ -48,7 +44,7 @@ export function KanbanCard({
         />
       )}
 
-      {/* Top row: priority bars + key + category */}
+      {/* Top row */}
       <div className="flex items-center justify-between gap-2 mb-1.5">
         <div className="flex items-center gap-1.5">
           <PrioritySignal priority={issue.priority} />
@@ -68,7 +64,7 @@ export function KanbanCard({
         {issue.title}
       </h3>
 
-      {/* Contextual Strip: Blocked OR PR status */}
+      {/* Contextual Strip */}
       {issue.blockedByKey && (
         <div className="mt-2.5 px-2 py-1 rounded bg-red-50 text-red-700 text-[11px] font-semibold flex items-center gap-1.5">
           <span className="w-1.5 h-1.5 rounded-full bg-red-600 shrink-0" />
@@ -103,7 +99,7 @@ export function KanbanCard({
         <div className="mt-2.5 flex items-center gap-2">
           <div className="w-12 h-1 rounded-full bg-zinc-200 overflow-hidden">
             <div
-              className="h-full bg-blue-600 rounded-full transition-all duration-150"
+              className="h-full bg-blue-600 rounded-full transition-all duration-200"
               style={{ width: `${Math.round((doneSubs / totalSubs) * 100)}%` }}
             />
           </div>
@@ -113,7 +109,7 @@ export function KanbanCard({
         </div>
       )}
 
-      {/* Footer: Assignee + Due / Comment count */}
+      {/* Footer */}
       <div className="mt-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span
@@ -141,6 +137,40 @@ export function KanbanCard({
           {issue.dueLabel}
         </span>
       </div>
+    </div>
+  );
+}
+
+export function KanbanCard({ issue, isSelected, onSelect }: KanbanCardProps) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
+    id: issue.id,
+    data: { type: "issue", issue },
+  });
+
+  const style: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      {...attributes}
+      {...listeners}
+      onClick={() => onSelect(issue)}
+      className={`rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+        isDragging ? "opacity-35" : ""
+      }`}
+    >
+      <KanbanCardContent issue={issue} isSelected={isSelected} />
     </div>
   );
 }
