@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ArrowRight, ChevronDown } from "lucide-react";
+import { ArrowRight, ChevronDown, GitPullRequest } from "lucide-react";
 import type { Issue, IssuePriority, IssueStatus } from "@/types/kanban";
 import { MEMBERS } from "@/types/kanban";
 import { PrioritySignal } from "./PrioritySignal";
@@ -53,22 +53,15 @@ export function KanbanCardContent({
 
   return (
     <div
-      className={`group relative w-full text-left bg-white rounded-lg p-3.5 select-none transition-[border-color,box-shadow] duration-150 ${
+      className={`group relative w-full text-left bg-white rounded-lg p-3 select-none transition-[border-color,box-shadow] duration-150 ${
         isOverlay
-          ? "border-[1.5px] border-blue-600 shadow-2xl rotate-[1.2deg] cursor-grabbing"
+          ? "border border-zinc-300 shadow-[0_18px_36px_-10px_rgba(24,24,27,0.22)] scale-[1.015] cursor-grabbing"
           : isSelected
-            ? "border-[1.5px] border-blue-600 shadow-sm cursor-pointer"
-            : "border border-zinc-200/90 hover:border-zinc-300 shadow-[0_1px_2px_rgba(0,0,0,0.03)] cursor-grab active:cursor-grabbing"
+            ? "border border-zinc-900 shadow-[0_1px_3px_rgba(0,0,0,0.06)] cursor-pointer"
+            : "border border-[#e6e6e3] hover:border-zinc-300 shadow-[0_1px_1px_rgba(0,0,0,0.02)] cursor-grab active:cursor-grabbing"
       }`}
     >
-      {issue.blockedByKey && (
-        <span
-          className="absolute left-0 top-0 bottom-0 w-[3px] rounded-l-lg bg-red-600"
-          aria-hidden="true"
-        />
-      )}
-
-      {/* Top row: clickable priority signal + key + quick advance */}
+      {/* Top line: priority + key + tag/quick-move */}
       <div className="flex items-center justify-between gap-2 mb-1.5">
         <div className="flex items-center gap-1.5">
           <button
@@ -86,13 +79,21 @@ export function KanbanCardContent({
           >
             <PrioritySignal priority={issue.priority} />
           </button>
-          <span className="font-mono text-[11px] font-semibold text-zinc-500">
+          <span className="font-mono text-[11px] font-medium text-zinc-400">
             {issue.key}
           </span>
         </div>
 
         <div className="flex items-center gap-1.5">
-          <span className="text-[11px] text-zinc-500">{issue.tag}</span>
+          {issue.prNumber && (
+            <span
+              className={`inline-flex items-center gap-1 font-mono text-[10.5px] font-medium ${
+                issue.prState === "running" ? "text-amber-700" : "text-emerald-700"
+              }`}
+            >
+              <GitPullRequest className="w-3 h-3" />#{issue.prNumber}
+            </span>
+          )}
           {!isOverlay && nextStatus && onQuickUpdate && (
             <button
               type="button"
@@ -102,7 +103,7 @@ export function KanbanCardContent({
                 e.stopPropagation();
                 onQuickUpdate(issue.id, { status: nextStatus });
               }}
-              className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-0.5 rounded bg-zinc-100 hover:bg-blue-50 text-zinc-600 hover:text-blue-600 transition-all cursor-pointer"
+              className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-0.5 rounded hover:bg-zinc-100 text-zinc-400 hover:text-zinc-900 transition-all cursor-pointer"
             >
               <ArrowRight className="w-3 h-3" />
             </button>
@@ -112,44 +113,22 @@ export function KanbanCardContent({
 
       {/* Title */}
       <h3
-        className={`text-[13px] font-semibold leading-snug ${
-          isDone ? "text-zinc-500 line-through decoration-zinc-300" : "text-zinc-900"
+        className={`text-[13px] font-medium leading-[1.4] ${
+          isDone ? "text-zinc-400 line-through decoration-zinc-300" : "text-zinc-900"
         }`}
       >
         {issue.title}
       </h3>
 
-      {/* Contextual Strip */}
+      {/* Blocked dependency (subtle inline indicator, not a loud banner) */}
       {issue.blockedByKey && (
-        <div className="mt-2.5 px-2 py-1 rounded bg-red-50 text-red-700 text-[11px] font-semibold flex items-center gap-1.5">
+        <div className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-red-600">
           <span className="w-1.5 h-1.5 rounded-full bg-red-600 shrink-0" />
           Blocked by {issue.blockedByKey}
         </div>
       )}
 
-      {!issue.blockedByKey && issue.prNumber && (
-        <div
-          className={`mt-2.5 px-2 py-1 rounded text-[11px] font-mono font-semibold flex items-center gap-1.5 ${
-            issue.prState === "running"
-              ? "bg-amber-50 text-amber-700"
-              : "bg-green-50 text-green-700"
-          }`}
-        >
-          <span
-            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-              issue.prState === "running" ? "bg-amber-600" : "bg-green-600"
-            }`}
-          />
-          PR #{issue.prNumber} ·{" "}
-          {issue.prState === "passing"
-            ? "Passing"
-            : issue.prState === "approved"
-              ? "Approved"
-              : "Checks running"}
-        </div>
-      )}
-
-      {/* Interactive Subtask Toggle & Inline Checklist */}
+      {/* Inline Subtasks */}
       {totalSubs > 0 && (
         <div className="mt-2.5">
           <button
@@ -159,15 +138,15 @@ export function KanbanCardContent({
               e.stopPropagation();
               setShowSubtasks((v) => !v);
             }}
-            className="flex items-center gap-2 w-full text-left group/sub cursor-pointer"
+            className="flex items-center gap-2 text-left group/sub cursor-pointer"
           >
-            <div className="w-12 h-1 rounded-full bg-zinc-200 overflow-hidden">
+            <div className="w-10 h-1 rounded-full bg-zinc-200 overflow-hidden">
               <div
-                className="h-full bg-blue-600 rounded-full transition-all duration-200"
+                className="h-full bg-zinc-800 rounded-full transition-all duration-200"
                 style={{ width: `${Math.round((doneSubs / totalSubs) * 100)}%` }}
               />
             </div>
-            <span className="font-mono text-[10.5px] text-zinc-500 group-hover/sub:text-zinc-800">
+            <span className="font-mono text-[10.5px] text-zinc-400 group-hover/sub:text-zinc-700">
               {doneSubs}/{totalSubs}
             </span>
             <ChevronDown
@@ -194,7 +173,7 @@ export function KanbanCardContent({
                     onChange={(e) =>
                       onToggleSubtask?.(issue.id, sub.id, e.target.checked)
                     }
-                    className="mt-0.5 w-3.5 h-3.5 rounded accent-blue-600 cursor-pointer"
+                    className="mt-0.5 w-3.5 h-3.5 rounded accent-zinc-900 cursor-pointer"
                   />
                   <span
                     className={
@@ -210,8 +189,8 @@ export function KanbanCardContent({
         </div>
       )}
 
-      {/* Footer: Inline Assignee Switcher + Due */}
-      <div className="mt-3 flex items-center justify-between relative">
+      {/* Footer */}
+      <div className="mt-2.5 pt-2 border-t border-zinc-100/80 flex items-center justify-between relative">
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -221,16 +200,12 @@ export function KanbanCardContent({
               e.stopPropagation();
               setShowAssignMenu((v) => !v);
             }}
-            className="inline-flex items-center justify-center w-[20px] h-[20px] rounded-full text-[8.5px] font-bold text-white cursor-pointer hover:ring-2 hover:ring-blue-500/40 transition-shadow"
+            className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full text-[8px] font-bold text-white cursor-pointer hover:ring-2 hover:ring-zinc-400/50 transition-shadow"
             style={{ backgroundColor: assignee.color }}
           >
             {assignee.initials}
           </button>
-          {issue.comments.length > 0 && (
-            <span className="text-[11px] text-zinc-400">
-              {issue.comments.length}c
-            </span>
-          )}
+          <span className="text-[11px] text-zinc-400">{issue.tag}</span>
         </div>
 
         {showAssignMenu && !isOverlay && (
@@ -249,8 +224,8 @@ export function KanbanCardContent({
                 }}
                 className={`w-full px-2 py-1 rounded text-left text-xs flex items-center gap-2 cursor-pointer ${
                   m.id === issue.assigneeId
-                    ? "bg-blue-50 text-blue-700 font-semibold"
-                    : "text-zinc-700 hover:bg-stone-50"
+                    ? "bg-zinc-100 text-zinc-900 font-semibold"
+                    : "text-zinc-700 hover:bg-zinc-50"
                 }`}
               >
                 <span
@@ -268,10 +243,10 @@ export function KanbanCardContent({
         <span
           className={`text-[11px] ${
             issue.isDueToday
-              ? "text-red-600 font-semibold"
+              ? "text-red-600 font-medium"
               : issue.dueLabel === "Merged"
-                ? "text-green-600 font-semibold"
-                : "text-zinc-500"
+                ? "text-emerald-700 font-medium"
+                : "text-zinc-400"
           }`}
         >
           {issue.dueLabel}
@@ -301,9 +276,23 @@ export function KanbanCard({
   });
 
   const style: React.CSSProperties = {
-    transform: CSS.Transform.toString(transform),
+    transform: CSS.Translate.toString(transform),
     transition,
   };
+
+  if (isDragging) {
+    return (
+      <div
+        ref={setNodeRef}
+        style={style}
+        className="rounded-lg border border-dashed border-zinc-300 bg-zinc-200/40 opacity-60"
+      >
+        <div className="opacity-0 pointer-events-none">
+          <KanbanCardContent issue={issue} isSelected={false} />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -312,9 +301,7 @@ export function KanbanCard({
       {...attributes}
       {...listeners}
       onClick={() => onSelect(issue)}
-      className={`rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-        isDragging ? "opacity-35" : ""
-      }`}
+      className="rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
     >
       <KanbanCardContent
         issue={issue}

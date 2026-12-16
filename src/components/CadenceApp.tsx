@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { LogIn, Menu, Plus, Search, X } from "lucide-react";
 import type {
   FocusFilter,
@@ -314,14 +313,14 @@ export function CadenceApp({
       : TEAMS.find((t) => t.id === activeTeam)?.name ?? "Core Platform";
 
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-zinc-900 text-zinc-100 select-none">
+    <div className="flex flex-col h-full bg-[#f4f4f2] text-zinc-900 border-r border-[#e6e6e3] select-none">
       {/* Brand */}
       <div className="px-4 pt-4 pb-3 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-md bg-blue-600 flex items-center justify-center shrink-0">
+          <div className="w-6 h-6 rounded-md bg-zinc-900 flex items-center justify-center shrink-0">
             <svg
               viewBox="0 0 16 16"
-              className="w-4 h-4 text-white"
+              className="w-3.5 h-3.5 text-white"
               fill="none"
               stroke="currentColor"
               strokeWidth="2"
@@ -334,11 +333,11 @@ export function CadenceApp({
             </svg>
           </div>
           <div>
-            <div className="text-sm font-bold leading-tight text-white">
+            <div className="text-[13px] font-semibold leading-tight text-zinc-900">
               Cadence
             </div>
-            <div className="text-[11px] text-zinc-400 leading-tight">
-              Engineering
+            <div className="text-[11px] text-zinc-500 leading-tight">
+              Core Platform
             </div>
           </div>
         </div>
@@ -346,31 +345,31 @@ export function CadenceApp({
           type="button"
           onClick={() => setMobileMenuOpen(false)}
           aria-label="Close navigation"
-          className="lg:hidden p-1 rounded text-zinc-400 hover:text-white"
+          className="lg:hidden p-1 rounded text-zinc-500 hover:text-zinc-900"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
       {/* Quick Jump */}
-      <div className="px-4 pb-3">
+      <div className="px-3 pb-3">
         <button
           type="button"
           onClick={() => setShowPalette(true)}
-          className="w-full h-8 px-2.5 rounded-md bg-zinc-800 border border-zinc-700 flex items-center justify-between text-xs text-zinc-400 hover:text-zinc-200 hover:border-zinc-600 cursor-pointer"
+          className="w-full h-8 px-2.5 rounded-md bg-white border border-[#e6e6e3] flex items-center justify-between text-xs text-zinc-400 hover:text-zinc-700 hover:border-zinc-300 cursor-pointer transition-colors"
         >
           <span className="inline-flex items-center gap-2">
             <Search className="w-3.5 h-3.5" />
-            Quick jump...
+            Search...
           </span>
-          <kbd className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700 font-mono text-[10px] text-zinc-400">
+          <kbd className="font-mono text-[10px] text-zinc-400">
             Ctrl K
           </kbd>
         </button>
       </div>
 
       {/* Primary Nav */}
-      <nav className="px-3 space-y-0.5" aria-label="Primary">
+      <nav className="px-2.5 space-y-0.5" aria-label="Primary">
         {(
           [
             { id: "board", label: "Active Cycle", count: teamFiltered.length },
@@ -387,29 +386,28 @@ export function CadenceApp({
                 setViewMode(item.id);
                 setMobileMenuOpen(false);
               }}
-              className={`relative w-full h-8 px-3 rounded-md flex items-center justify-between text-[12.5px] cursor-pointer transition-colors ${
+              className={`w-full h-7 px-2.5 rounded-md flex items-center justify-between text-[12.5px] cursor-pointer transition-colors ${
                 active
-                  ? "bg-zinc-800 text-white font-semibold"
-                  : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50"
+                  ? "bg-zinc-200/70 text-zinc-900 font-semibold"
+                  : "text-zinc-600 hover:text-zinc-900 hover:bg-zinc-200/40"
               }`}
             >
-              {active && (
-                <span className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-r bg-blue-600" />
-              )}
               <span>{item.label}</span>
               {item.count !== null && (
-                <span className="font-mono text-[11px]">{item.count}</span>
+                <span className="font-mono text-[11px] text-zinc-400">
+                  {item.count}
+                </span>
               )}
             </button>
           );
         })}
       </nav>
 
-      <div className="my-4 mx-4 border-t border-zinc-800" />
+      <div className="my-3.5 mx-3 border-t border-[#e6e6e3]" />
 
       {/* Teams */}
-      <div className="px-3 flex-1 overflow-y-auto">
-        <div className="px-2 pb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+      <div className="px-2.5 flex-1 overflow-y-auto">
+        <div className="px-2 pb-1.5 text-[11px] font-medium text-zinc-400">
           Teams
         </div>
         <button
@@ -418,13 +416,13 @@ export function CadenceApp({
             setActiveTeam("all");
             setMobileMenuOpen(false);
           }}
-          className={`w-full h-8 px-2.5 rounded-md flex items-center gap-2.5 text-[12.5px] cursor-pointer ${
+          className={`w-full h-7 px-2.5 rounded-md flex items-center gap-2 text-[12.5px] cursor-pointer ${
             activeTeam === "all"
-              ? "bg-zinc-800/80 text-white font-semibold"
-              : "text-zinc-400 hover:text-zinc-200"
+              ? "bg-zinc-200/70 text-zinc-900 font-semibold"
+              : "text-zinc-600 hover:text-zinc-900"
           }`}
         >
-          <span className="w-2 h-2 rounded-full bg-zinc-400" />
+          <span className="w-1.5 h-1.5 rounded-full bg-zinc-400" />
           All Teams
         </button>
         {TEAMS.map((team) => {
@@ -437,14 +435,14 @@ export function CadenceApp({
                 setActiveTeam(team.id);
                 setMobileMenuOpen(false);
               }}
-              className={`w-full h-8 px-2.5 rounded-md flex items-center gap-2.5 text-[12.5px] cursor-pointer ${
+              className={`w-full h-7 px-2.5 rounded-md flex items-center gap-2 text-[12.5px] cursor-pointer ${
                 active
-                  ? "bg-zinc-800/80 text-white font-semibold"
-                  : "text-zinc-400 hover:text-zinc-200"
+                  ? "bg-zinc-200/70 text-zinc-900 font-semibold"
+                  : "text-zinc-600 hover:text-zinc-900"
               }`}
             >
               <span
-                className="w-2 h-2 rounded-full shrink-0"
+                className="w-1.5 h-1.5 rounded-full shrink-0"
                 style={{ backgroundColor: team.color }}
               />
               {team.name}
@@ -454,31 +452,26 @@ export function CadenceApp({
       </div>
 
       {/* User / Auth Footer */}
-      <div className="p-3 border-t border-zinc-800">
+      <div className="p-2.5 border-t border-[#e6e6e3]">
         <button
           type="button"
           onClick={() => setShowAuth(true)}
-          className="w-full p-1.5 rounded-lg hover:bg-zinc-800 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
+          className="w-full p-1.5 rounded-md hover:bg-zinc-200/60 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
         >
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             <span
-              className="w-7 h-7 rounded-full border border-zinc-700 flex items-center justify-center text-[11px] font-bold text-white shrink-0"
+              className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold text-white shrink-0"
               style={{ backgroundColor: currentMember.color }}
             >
               {currentMember.initials}
             </span>
             <div className="min-w-0">
-              <div className="text-xs font-semibold text-white truncate">
+              <div className="text-xs font-semibold text-zinc-900 truncate">
                 {currentMember.name}
-                {currentMember.isGuest && (
-                  <span className="ml-1.5 text-[10px] font-normal text-zinc-400">
-                    (Guest)
-                  </span>
-                )}
               </div>
-              <div className="text-[11px] text-zinc-400 truncate">
+              <div className="text-[10.5px] text-zinc-500 truncate">
                 {currentMember.role} ·{" "}
-                {storageMode === "postgres" ? "Neon Postgres" : "Local Store"}
+                {storageMode === "postgres" ? "Postgres" : "Local"}
               </div>
             </div>
           </div>
@@ -489,7 +482,7 @@ export function CadenceApp({
   );
 
   return (
-    <div className="h-screen w-full flex overflow-hidden bg-[#f5f5f4]">
+    <div className="h-screen w-full flex overflow-hidden bg-[#fbfbfa]">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:block w-56 shrink-0 h-full">
         {sidebarContent}
@@ -510,47 +503,36 @@ export function CadenceApp({
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         {/* Topbar */}
-        <header className="h-14 px-4 sm:px-6 bg-white border-b border-zinc-200 flex items-center justify-between gap-3 shrink-0">
+        <header className="h-12 px-4 sm:px-6 bg-[#fbfbfa] border-b border-[#e6e6e3] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation"
-              className="lg:hidden p-1.5 rounded-md text-zinc-600 hover:bg-zinc-100"
+              className="lg:hidden p-1.5 rounded-md text-zinc-600 hover:bg-zinc-200/60"
             >
               <Menu className="w-4 h-4" />
             </button>
             <div className="flex items-center gap-2 text-[13px] truncate">
-              <span className="text-zinc-500 hidden sm:inline">
+              <span className="text-zinc-400 hidden sm:inline">
                 {activeTeamName}
               </span>
               <span className="text-zinc-300 hidden sm:inline">/</span>
-              <h1 className="font-bold text-zinc-900 truncate">
-                Cycle 14 — Release
+              <h1 className="font-semibold text-zinc-900 truncate">
+                Cycle 14
               </h1>
+              <span className="font-mono text-[11px] text-zinc-400 hidden md:inline">
+                · {counts.donePct}% done
+              </span>
             </div>
-            <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-stone-100 border border-zinc-200 text-[11px] font-semibold text-zinc-700 shrink-0">
-              <span className="w-1.5 h-1.5 rounded-full bg-green-600" />
-              On track · {counts.donePct}%
-            </span>
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            {currentUser.isGuest && (
-              <Link
-                href="/login"
-                className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-zinc-200 bg-white text-xs font-semibold text-zinc-700 hover:bg-zinc-50 transition-colors"
-              >
-                <LogIn className="w-3.5 h-3.5" />
-                Sign in
-              </Link>
-            )}
-
             {/* View Switcher */}
             <div
               role="tablist"
               aria-label="View mode"
-              className="hidden sm:flex items-center p-0.5 rounded-md bg-stone-100 border border-zinc-200 text-xs"
+              className="hidden sm:flex items-center p-0.5 rounded-md bg-zinc-200/60 text-xs"
             >
               {(["board", "list", "cycle"] as const).map((mode) => (
                 <button
@@ -561,7 +543,7 @@ export function CadenceApp({
                   onClick={() => setViewMode(mode)}
                   className={`px-2.5 py-1 rounded capitalize cursor-pointer transition-colors ${
                     viewMode === mode
-                      ? "bg-white text-zinc-900 font-semibold shadow-2xs"
+                      ? "bg-white text-zinc-900 font-medium shadow-2xs"
                       : "text-zinc-500 hover:text-zinc-800"
                   }`}
                 >
@@ -573,7 +555,7 @@ export function CadenceApp({
             <button
               type="button"
               onClick={() => setNewIssueStatus("backlog")}
-              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 cursor-pointer transition-colors"
+              className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-zinc-900 text-white text-xs font-medium hover:bg-zinc-800 cursor-pointer transition-transform active:scale-[0.98]"
             >
               <Plus className="w-3.5 h-3.5" />
               New issue
@@ -581,53 +563,37 @@ export function CadenceApp({
           </div>
         </header>
 
-        {/* Focus & Triage Strip */}
-        <div className="min-h-11 px-4 sm:px-6 py-1.5 bg-[#fafaf9] border-b border-zinc-200 flex items-center justify-between gap-3 overflow-x-auto shrink-0">
-          <div className="flex items-center gap-2 shrink-0">
+        {/* Underlined Filter Tabs (clean, zero pill-soup) */}
+        <div className="h-10 px-4 sm:px-6 bg-[#fbfbfa] border-b border-[#e6e6e3] flex items-center justify-between gap-4 overflow-x-auto shrink-0">
+          <div className="flex items-center gap-5 h-full shrink-0">
             {(
               [
-                { id: "all", label: "All issues", dot: null },
-                {
-                  id: "my_focus",
-                  label: `My focus (${counts.myFocus})`,
-                  dot: "#2563EB",
-                },
-                {
-                  id: "blocked",
-                  label: `Blocked (${counts.blocked})`,
-                  dot: "#DC2626",
-                },
-                {
-                  id: "pr_ready",
-                  label: `PR ready (${counts.prReady})`,
-                  dot: "#16A34A",
-                },
-                {
-                  id: "due_today",
-                  label: `Due today (${counts.dueToday})`,
-                  dot: "#D97706",
-                },
+                { id: "all", label: "All issues", count: teamFiltered.length },
+                { id: "my_focus", label: "Assigned to me", count: counts.myFocus },
+                { id: "blocked", label: "Blocked", count: counts.blocked },
+                { id: "pr_ready", label: "Pull requests", count: counts.prReady },
+                { id: "due_today", label: "Due today", count: counts.dueToday },
               ] as const
-            ).map((chip) => {
-              const active = focusFilter === chip.id;
+            ).map((tab) => {
+              const active = focusFilter === tab.id;
               return (
                 <button
-                  key={chip.id}
+                  key={tab.id}
                   type="button"
-                  onClick={() => setFocusFilter(chip.id)}
-                  className={`h-7 px-2.5 rounded-md inline-flex items-center gap-1.5 text-[11.5px] cursor-pointer transition-colors ${
+                  onClick={() => setFocusFilter(tab.id)}
+                  className={`relative h-full inline-flex items-center gap-1.5 text-xs cursor-pointer transition-colors ${
                     active
-                      ? "bg-zinc-900 text-white font-semibold"
-                      : "bg-white border border-zinc-200 text-zinc-700 hover:border-zinc-300"
+                      ? "text-zinc-900 font-semibold"
+                      : "text-zinc-500 hover:text-zinc-800"
                   }`}
                 >
-                  {chip.dot && (
-                    <span
-                      className="w-1.5 h-1.5 rounded-full shrink-0"
-                      style={{ backgroundColor: chip.dot }}
-                    />
+                  <span>{tab.label}</span>
+                  <span className="font-mono text-[10.5px] text-zinc-400">
+                    {tab.count}
+                  </span>
+                  {active && (
+                    <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-zinc-900 rounded-t" />
                   )}
-                  {chip.label}
                 </button>
               );
             })}
@@ -636,10 +602,9 @@ export function CadenceApp({
           <button
             type="button"
             onClick={() => setShowShortcuts(true)}
-            className="hidden md:inline-flex items-center gap-1 font-mono text-[11px] text-zinc-500 hover:text-zinc-800 cursor-pointer shrink-0"
+            className="hidden md:inline-flex items-center gap-1 font-mono text-[11px] text-zinc-400 hover:text-zinc-700 cursor-pointer shrink-0"
           >
-            Press <kbd className="px-1 py-0.5 rounded bg-white border border-zinc-200">?</kbd>{" "}
-            for shortcuts
+            Shortcuts <kbd className="px-1 rounded border border-zinc-200 bg-white">?</kbd>
           </button>
         </div>
 
@@ -652,8 +617,9 @@ export function CadenceApp({
                 filteredIssues={filteredIssues}
                 selectedIssueId={selectedIssueId}
                 onSelectIssue={(iss) => setSelectedIssueId(iss.id)}
-                onMoveIssue={(id, targetStatus) =>
-                  handleUpdateIssue(id, { status: targetStatus })
+                onReorderLocal={(nextIssues) => setIssues(nextIssues)}
+                onCommitMove={(id, status, position) =>
+                  handleUpdateIssue(id, { status, position })
                 }
                 onQuickUpdate={(id, patch) => handleUpdateIssue(id, patch)}
                 onToggleSubtask={handleToggleSubtask}

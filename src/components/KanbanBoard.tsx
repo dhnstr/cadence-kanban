@@ -11,10 +11,12 @@ import {
   useSensor,
   useSensors,
   type DragEndEvent,
+  type DragOverEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
 import {
   SortableContext,
+  arrayMove,
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
@@ -28,7 +30,8 @@ interface KanbanBoardProps {
   filteredIssues: Issue[];
   selectedIssueId: string | null;
   onSelectIssue: (issue: Issue) => void;
-  onMoveIssue: (id: string, targetStatus: IssueStatus) => void;
+  onReorderLocal: (nextIssues: Issue[]) => void;
+  onCommitMove: (id: string, status: IssueStatus, position: number) => void;
   onQuickUpdate: (id: string, patch: Partial<Issue>) => void;
   onToggleSubtask: (issueId: string, subtaskId: string, done: boolean) => void;
   onAddIssueInColumn: (status: IssueStatus) => void;
@@ -57,51 +60,30 @@ function KanbanColumn({
 }) {
   const { setNodeRef, isOver } = useDroppable({ id });
   const count = issues.length;
-  const ratio = wipLimit ? Math.min(1, count / wipLimit) : count ? 0.5 : 0;
   const overWip = wipLimit !== null && count > wipLimit;
 
   return (
     <section
       ref={setNodeRef}
       aria-label={`${label} column`}
-      className={`w-[288px] lg:w-auto rounded-xl p-2.5 transition-colors duration-150 ${
-        isOver
-          ? "bg-blue-50/90 ring-2 ring-blue-500/40"
-          : "bg-[#ededeb]"
+      className={`w-[288px] lg:w-auto rounded-xl p-2 transition-colors duration-150 ${
+        isOver ? "bg-zinc-200/70" : "bg-[#f4f4f2]"
       }`}
     >
-      {/* Column Header + WIP bar */}
-      <div className="px-1 pt-0.5 pb-2.5">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <StatusIcon status={id} />
-            <h2 className="text-[13px] font-bold text-zinc-900">{label}</h2>
-          </div>
-          <span
-            className={`font-mono text-[11.5px] font-semibold ${
-              overWip ? "text-red-600" : "text-zinc-500"
-            }`}
-          >
-            {count}
-            {wipLimit ? ` / ${wipLimit}` : ""}
-          </span>
+      {/* Column Header */}
+      <div className="px-1.5 pt-1 pb-2.5 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <StatusIcon status={id} />
+          <h2 className="text-[12.5px] font-semibold text-zinc-900">{label}</h2>
         </div>
-        <div className="mt-2 h-[2px] w-full rounded-full bg-zinc-300/70 overflow-hidden">
-          <div
-            className={`h-full rounded-full transition-all duration-200 ${
-              overWip
-                ? "bg-red-600"
-                : id === "in_progress"
-                  ? "bg-blue-600"
-                  : id === "in_review"
-                    ? "bg-amber-600"
-                    : id === "done"
-                      ? "bg-green-600"
-                      : "bg-zinc-500"
-            }`}
-            style={{ width: `${Math.round(ratio * 100)}%` }}
-          />
-        </div>
+        <span
+          className={`font-mono text-[11px] ${
+            overWip ? "text-red-600 font-semibold" : "text-zinc-400"
+          }`}
+        >
+          {count}
+          {wipLimit ? `/${wipLimit}` : ""}
+        </span>
       </div>
 
       {/* Cards */}
@@ -109,7 +91,7 @@ function KanbanColumn({
         items={issues.map((i) => i.id)}
         strategy={verticalListSortingStrategy}
       >
-        <div className="space-y-2 min-h-[48px]">
+        <div className="space-y-2 min-h-[60px]">
           {issues.map((issue) => (
             <KanbanCard
               key={issue.id}
@@ -126,9 +108,9 @@ function KanbanColumn({
       <button
         type="button"
         onClick={onAddIssue}
-        className="mt-2 w-full py-1.5 px-2 rounded-md text-left text-xs font-semibold text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/70 cursor-pointer transition-colors"
+        className="mt-2 w-full py-1.5 px-2 rounded-md text-left text-xs font-medium text-zinc-400 hover:text-zinc-800 hover:bg-zinc-200/60 cursor-pointer transition-colors"
       >
-        + Add issue
+        + New issue
       </button>
     </section>
   );
@@ -139,16 +121,18 @@ export function KanbanBoard({
   filteredIssues,
   selectedIssueId,
   onSelectIssue,
-  onMoveIssue,
+  onReorderLocal,
+  onCommitMove,
   onQuickUpdate,
   onToggleSubtask,
   onAddIssueInColumn,
 }: KanbanBoardProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeWidth, setActiveWidth] = useState<number | null>(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
-      activationConstraint: { distance: 6 },
+      activationConstraint: { distance: 5 },
     }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
@@ -159,30 +143,67 @@ export function KanbanBoard({
     ? allIssues.find((i) => i.id === activeId) ?? null
     : null;
 
-  const handleDragStart = (event: DragStartEvent) => {
-    setActiveId(String(event.active.id));
+  const findContainer = (id: string): IssueStatus | null => {
+    if (COLUMNS.some((c) => c.id === id)) return id as IssueStatus;
+    const found = allIssues.find((i) => i.id === id);
+    return found ? found.status : null;
   };
 
-  const handleDragEnd = (event: DragEndEvent) => {
+  const handleDragStart = (event: DragStartEvent) => {
+    setActiveId(String(event.active.id));
+    const rectWidth = event.active.rect.current.initial?.width;
+    if (rectWidth) setActiveWidth(rectWidth);
+  };
+
+  const handleDragOver = (event: DragOverEvent) => {
     const { active, over } = event;
-    setActiveId(null);
     if (!over) return;
 
     const draggedId = String(active.id);
     const overId = String(over.id);
 
-    const draggedIssue = allIssues.find((i) => i.id === draggedId);
-    if (!draggedIssue) return;
+    const activeContainer = findContainer(draggedId);
+    const overContainer = findContainer(overId);
 
-    // Dropped onto a column directly OR onto another card in a column
-    const isColumn = COLUMNS.some((c) => c.id === overId);
-    const targetStatus: IssueStatus | undefined = isColumn
-      ? (overId as IssueStatus)
-      : allIssues.find((i) => i.id === overId)?.status;
-
-    if (targetStatus && targetStatus !== draggedIssue.status) {
-      onMoveIssue(draggedId, targetStatus);
+    if (!activeContainer || !overContainer || activeContainer === overContainer) {
+      return;
     }
+
+    const updated = allIssues.map((item) =>
+      item.id === draggedId ? { ...item, status: overContainer } : item
+    );
+    onReorderLocal(updated);
+  };
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    setActiveId(null);
+    setActiveWidth(null);
+    if (!over) return;
+
+    const draggedId = String(active.id);
+    const overId = String(over.id);
+
+    const activeContainer = findContainer(draggedId);
+    const overContainer = findContainer(overId);
+    if (!activeContainer || !overContainer) return;
+
+    const colItems = allIssues.filter((i) => i.status === overContainer);
+    const oldIndex = colItems.findIndex((i) => i.id === draggedId);
+    const newIndex = colItems.findIndex((i) => i.id === overId);
+
+    let finalPosition = oldIndex >= 0 ? oldIndex : colItems.length - 1;
+
+    if (oldIndex !== -1 && newIndex !== -1 && oldIndex !== newIndex) {
+      const reorderedCol = arrayMove(colItems, oldIndex, newIndex).map(
+        (item, idx) => ({ ...item, position: idx })
+      );
+      const others = allIssues.filter((i) => i.status !== overContainer);
+      onReorderLocal([...others, ...reorderedCol]);
+      finalPosition = newIndex;
+    }
+
+    onCommitMove(draggedId, overContainer, Math.max(0, finalPosition));
   };
 
   return (
@@ -190,9 +211,10 @@ export function KanbanBoard({
       sensors={sensors}
       collisionDetection={closestCorners}
       onDragStart={handleDragStart}
+      onDragOver={handleDragOver}
       onDragEnd={handleDragEnd}
     >
-      <div className="p-4 sm:p-6 flex gap-3.5 min-w-max lg:min-w-0 lg:grid lg:grid-cols-4 h-full items-start">
+      <div className="p-4 sm:p-6 flex gap-3 min-w-max lg:min-w-0 lg:grid lg:grid-cols-4 h-full items-start">
         {COLUMNS.map((col) => (
           <KanbanColumn
             key={col.id}
@@ -209,13 +231,20 @@ export function KanbanBoard({
         ))}
       </div>
 
-      <DragOverlay dropAnimation={{ duration: 180, easing: "cubic-bezier(0.16, 1, 0.3, 1)" }}>
+      <DragOverlay
+        dropAnimation={{
+          duration: 160,
+          easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+        }}
+      >
         {activeIssue ? (
-          <KanbanCardContent
-            issue={activeIssue}
-            isSelected={selectedIssueId === activeIssue.id}
-            isOverlay
-          />
+          <div style={activeWidth ? { width: activeWidth } : undefined}>
+            <KanbanCardContent
+              issue={activeIssue}
+              isSelected={selectedIssueId === activeIssue.id}
+              isOverlay
+            />
+          </div>
         ) : null}
       </DragOverlay>
     </DndContext>
