@@ -114,14 +114,11 @@ export function IssueDrawer({
 
   return (
     <div
-      className="animate-fade-in fixed inset-0 z-40 flex justify-end bg-zinc-950/35"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      className="pointer-events-none fixed inset-y-0 right-0 z-40 flex justify-end w-full sm:w-auto"
     >
       <aside
         aria-label={`Issue ${issue.key}`}
-        className="animate-drawer-enter w-full max-w-[540px] h-full bg-white border-l border-zinc-200 flex flex-col overflow-hidden"
+        className="pointer-events-auto animate-drawer-enter w-full sm:w-[460px] h-full bg-white border-l border-zinc-200 shadow-2xl flex flex-col overflow-hidden"
       >
         {/* Header */}
         <div className="h-14 px-6 border-b border-zinc-200 flex items-center justify-between gap-3 shrink-0">

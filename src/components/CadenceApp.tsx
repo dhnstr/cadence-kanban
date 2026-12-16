@@ -655,6 +655,8 @@ export function CadenceApp({
                 onMoveIssue={(id, targetStatus) =>
                   handleUpdateIssue(id, { status: targetStatus })
                 }
+                onQuickUpdate={(id, patch) => handleUpdateIssue(id, patch)}
+                onToggleSubtask={handleToggleSubtask}
                 onAddIssueInColumn={(status) => setNewIssueStatus(status)}
               />
             </div>

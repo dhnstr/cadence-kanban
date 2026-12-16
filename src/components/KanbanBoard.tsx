@@ -29,6 +29,8 @@ interface KanbanBoardProps {
   selectedIssueId: string | null;
   onSelectIssue: (issue: Issue) => void;
   onMoveIssue: (id: string, targetStatus: IssueStatus) => void;
+  onQuickUpdate: (id: string, patch: Partial<Issue>) => void;
+  onToggleSubtask: (issueId: string, subtaskId: string, done: boolean) => void;
   onAddIssueInColumn: (status: IssueStatus) => void;
 }
 
@@ -39,6 +41,8 @@ function KanbanColumn({
   issues,
   selectedIssueId,
   onSelectIssue,
+  onQuickUpdate,
+  onToggleSubtask,
   onAddIssue,
 }: {
   id: IssueStatus;
@@ -47,6 +51,8 @@ function KanbanColumn({
   issues: Issue[];
   selectedIssueId: string | null;
   onSelectIssue: (issue: Issue) => void;
+  onQuickUpdate: (id: string, patch: Partial<Issue>) => void;
+  onToggleSubtask: (issueId: string, subtaskId: string, done: boolean) => void;
   onAddIssue: () => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id });
@@ -110,6 +116,8 @@ function KanbanColumn({
               issue={issue}
               isSelected={selectedIssueId === issue.id}
               onSelect={onSelectIssue}
+              onQuickUpdate={onQuickUpdate}
+              onToggleSubtask={onToggleSubtask}
             />
           ))}
         </div>
@@ -132,6 +140,8 @@ export function KanbanBoard({
   selectedIssueId,
   onSelectIssue,
   onMoveIssue,
+  onQuickUpdate,
+  onToggleSubtask,
   onAddIssueInColumn,
 }: KanbanBoardProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -192,6 +202,8 @@ export function KanbanBoard({
             issues={filteredIssues.filter((i) => i.status === col.id)}
             selectedIssueId={selectedIssueId}
             onSelectIssue={onSelectIssue}
+            onQuickUpdate={onQuickUpdate}
+            onToggleSubtask={onToggleSubtask}
             onAddIssue={() => onAddIssueInColumn(col.id)}
           />
         ))}
