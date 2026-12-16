@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { LogOut, UserCheck, X } from "lucide-react";
 import { MEMBERS } from "@/types/kanban";
 import type { SessionUser } from "@/lib/auth";
@@ -21,6 +22,7 @@ const ROLE_OPTIONS = [
 ];
 
 export function AuthModal({ currentUser, onClose, onSuccess }: AuthModalProps) {
+  const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("Fullstack");
@@ -78,8 +80,9 @@ export function AuthModal({ currentUser, onClose, onSuccess }: AuthModalProps) {
     setLoading(true);
     try {
       await fetch("/api/auth/session", { method: "DELETE" });
-      onSuccess({ ...MEMBERS[0], isGuest: true });
       onClose();
+      router.push("/login");
+      router.refresh();
     } finally {
       setLoading(false);
     }

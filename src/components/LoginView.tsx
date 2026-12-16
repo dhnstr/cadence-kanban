@@ -151,19 +151,31 @@ export function LoginView({ currentUser }: { currentUser: SessionUser }) {
 
           <div>
             <h2 className="text-2xl font-bold tracking-tight text-zinc-900">
-              Sign in to workspace
+              Sign in to Cadence
             </h2>
             <p className="mt-1 text-xs text-zinc-500">
-              Switch to a preset engineer or create your own session profile.
+              Use a 1-click demo test account or sign in with your own profile.
             </p>
           </div>
 
-          {/* Preset Accounts */}
-          <div className="space-y-2">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-              Quick Demo Access
-            </div>
-            <div className="grid grid-cols-3 gap-2.5">
+          {/* 1-Click Demo Test Account */}
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => handlePreset("dhanu")}
+              className="w-full h-10 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center justify-between cursor-pointer transition-all duration-150 active:scale-[0.985] disabled:opacity-50 shadow-sm"
+            >
+              <span className="flex items-center gap-2">
+                <span className="px-1.5 py-0.5 rounded bg-blue-500/50 font-mono text-[10px]">
+                  DEMO
+                </span>
+                Continue with Demo Test Account (Dhanu)
+              </span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+
+            <div className="grid grid-cols-3 gap-2">
               {MEMBERS.map((m) => {
                 const active = !currentUser.isGuest && currentUser.id === m.id;
                 return (
@@ -172,13 +184,13 @@ export function LoginView({ currentUser }: { currentUser: SessionUser }) {
                     type="button"
                     disabled={loading}
                     onClick={() => handlePreset(m.id)}
-                    className={`p-3 rounded-lg border text-left cursor-pointer transition-all duration-150 active:scale-[0.98] ${
+                    className={`p-2.5 rounded-lg border text-left cursor-pointer transition-all duration-150 active:scale-[0.98] ${
                       active
                         ? "border-blue-600 bg-blue-50/70"
                         : "border-zinc-200 bg-white hover:border-zinc-300"
                     }`}
                   >
-                    <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center justify-between mb-1.5">
                       <span
                         className="w-6 h-6 rounded-full text-[10px] font-bold text-white inline-flex items-center justify-center"
                         style={{ backgroundColor: m.color }}
