@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { neon } from "@neondatabase/serverless";
-import { drizzle } from "drizzle-orm/neon-http";
+import { Pool } from "pg";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { asc, eq } from "drizzle-orm";
 import { issuesTable, subtasksTable, commentsTable } from "./schema";
 import { SEED_ISSUES } from "./seed";
@@ -50,11 +50,23 @@ function writeLocalStore(issues: Issue[]): void {
   }
 }
 
+declare global {
+  var __cadencePgPool: Pool | undefined;
+}
+
 function getPgDb() {
   const url = process.env.DATABASE_URL?.trim();
   if (!url) return null;
-  const sql = neon(url);
-  return drizzle(sql);
+
+  if (!globalThis.__cadencePgPool) {
+    const isLocal = url.includes("localhost") || url.includes("127.0.0.1");
+    globalThis.__cadencePgPool = new Pool({
+      connectionString: url,
+      ssl: isLocal ? undefined : { rejectUnauthorized: false },
+      max: 5,
+    });
+  }
+  return drizzle(globalThis.__cadencePgPool);
 }
 
 async function ensurePgSeeded(db: NonNullable<ReturnType<typeof getPgDb>>) {
