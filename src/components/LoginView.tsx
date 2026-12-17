@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Check } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { MEMBERS } from "@/types/kanban";
-import type { SessionUser } from "@/lib/auth";
 import { SearchableSelect } from "./SearchableSelect";
 
 const ROLE_OPTIONS = [
@@ -15,7 +14,7 @@ const ROLE_OPTIONS = [
   { value: "Designer", label: "Product Designer" },
 ];
 
-export function LoginView({ currentUser }: { currentUser: SessionUser }) {
+export function LoginView() {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -124,36 +123,28 @@ export function LoginView({ currentUser }: { currentUser: SessionUser }) {
           </button>
 
           <div className="grid grid-cols-3 gap-2">
-            {MEMBERS.map((m) => {
-              const active = !currentUser.isGuest && currentUser.id === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  disabled={loading}
-                  onClick={() => handlePreset(m.id)}
-                  className={`p-2.5 rounded-lg border text-left cursor-pointer transition-all duration-150 active:scale-[0.98] ${
-                    active
-                      ? "border-zinc-900 bg-zinc-100"
-                      : "border-[#e6e6e3] bg-white hover:border-zinc-300"
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span
-                      className="w-5 h-5 rounded-full text-[9px] font-bold text-white inline-flex items-center justify-center"
-                      style={{ backgroundColor: m.color }}
-                    >
-                      {m.initials}
-                    </span>
-                    {active && <Check className="w-3 h-3 text-zinc-900" />}
-                  </div>
-                  <div className="text-xs font-medium text-zinc-900">
-                    {m.name}
-                  </div>
-                  <div className="text-[10.5px] text-zinc-400">{m.role}</div>
-                </button>
-              );
-            })}
+            {MEMBERS.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                disabled={loading}
+                onClick={() => handlePreset(m.id)}
+                className="p-2.5 rounded-lg border border-[#e6e6e3] bg-white hover:border-zinc-300 text-left cursor-pointer transition-all duration-150 active:scale-[0.98]"
+              >
+                <div className="flex items-center justify-between mb-1.5">
+                  <span
+                    className="w-5 h-5 rounded-full text-[9px] font-bold text-white inline-flex items-center justify-center"
+                    style={{ backgroundColor: m.color }}
+                  >
+                    {m.initials}
+                  </span>
+                </div>
+                <div className="text-xs font-medium text-zinc-900">
+                  {m.name}
+                </div>
+                <div className="text-[10.5px] text-zinc-400">{m.role}</div>
+              </button>
+            ))}
           </div>
         </div>
 
