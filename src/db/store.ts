@@ -2,8 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { asc, eq } from "drizzle-orm";
-import { issuesTable, subtasksTable, commentsTable } from "./schema";
+import { asc, desc, eq } from "drizzle-orm";
+import { issuesTable, subtasksTable, commentsTable, providersTable } from "./schema";
 import { SEED_ISSUES } from "./seed";
 import type {
   Comment,
@@ -11,6 +11,7 @@ import type {
   IssuePriority,
   IssueStatus,
   PrState,
+  ProviderConfig,
   Subtask,
   TeamId,
 } from "@/types/kanban";
@@ -370,4 +371,215 @@ export async function addComment(issueId: string, authorId: string, body: string
 
   await db.insert(commentsTable).values({ id, issueId, authorId, body: body.trim() });
   return { id, issueId, authorId, body: body.trim(), createdAt };
+}
+
+// --- Custom Endpoint Providers ---
+
+interface StoredProvider {
+  id: string;
+  name: string;
+  baseUrl: string;
+  apiKey: string;
+  selectedModel: string;
+  models: string[];
+  isActive: boolean;
+  createdAt: string;
+}
+
+const PROVIDERS_FILE = path.join(DATA_DIR, "providers.json");
+let memoryProviders: StoredProvider[] | null = null;
+
+function maskKey(raw: string): string {
+  const s = raw.trim();
+  if (!s) return "";
+  if (s.length <= 8) return "••••••••";
+  return `${s.slice(0, 5)}••••${s.slice(-4)}`;
+}
+
+function toPublicProvider(p: StoredProvider): ProviderConfig {
+  return {
+    id: p.id,
+    name: p.name,
+    baseUrl: p.baseUrl,
+    apiKeyMasked: maskKey(p.apiKey),
+    hasApiKey: Boolean(p.apiKey.trim()),
+    selectedModel: p.selectedModel,
+    models: p.models,
+    isActive: p.isActive,
+    createdAt: p.createdAt,
+  };
+}
+
+function readLocalProviders(): StoredProvider[] {
+  if (memoryProviders) return memoryProviders;
+  try {
+    if (fs.existsSync(PROVIDERS_FILE)) {
+      memoryProviders = JSON.parse(fs.readFileSync(PROVIDERS_FILE, "utf8")) as StoredProvider[];
+      return memoryProviders;
+    }
+  } catch {
+    // ignore
+  }
+  memoryProviders = [];
+  return memoryProviders;
+}
+
+function writeLocalProviders(list: StoredProvider[]): void {
+  memoryProviders = list;
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(PROVIDERS_FILE, JSON.stringify(list, null, 2), "utf8");
+  } catch {
+    // ignore on read-only fs
+  }
+}
+
+export async function listProviders(): Promise<ProviderConfig[]> {
+  const db = getPgDb();
+  if (!db) {
+    return readLocalProviders().map(toPublicProvider);
+  }
+  const rows = await db
+    .select()
+    .from(providersTable)
+    .orderBy(desc(providersTable.createdAt));
+
+  return rows.map((r) =>
+    toPublicProvider({
+      id: r.id,
+      name: r.name,
+      baseUrl: r.baseUrl,
+      apiKey: r.apiKey,
+      selectedModel: r.selectedModel,
+      models: JSON.parse(r.modelsJson || "[]") as string[],
+      isActive: r.isActive,
+      createdAt: r.createdAt.toISOString(),
+    })
+  );
+}
+
+export async function getRawProviderById(id: string): Promise<StoredProvider | null> {
+  const db = getPgDb();
+  if (!db) {
+    return readLocalProviders().find((p) => p.id === id) ?? null;
+  }
+  const rows = await db.select().from(providersTable).where(eq(providersTable.id, id)).limit(1);
+  const r = rows[0];
+  if (!r) return null;
+  return {
+    id: r.id,
+    name: r.name,
+    baseUrl: r.baseUrl,
+    apiKey: r.apiKey,
+    selectedModel: r.selectedModel,
+    models: JSON.parse(r.modelsJson || "[]") as string[],
+    isActive: r.isActive,
+    createdAt: r.createdAt.toISOString(),
+  };
+}
+
+export async function createProvider(input: {
+  name: string;
+  baseUrl: string;
+  apiKey: string;
+  selectedModel: string;
+  models: string[];
+}): Promise<ProviderConfig> {
+  const id = `prv-${Date.now()}`;
+  const createdAt = new Date().toISOString();
+  const db = getPgDb();
+
+  if (!db) {
+    const list = readLocalProviders();
+    const isActive = list.length === 0;
+    const item: StoredProvider = {
+      id,
+      name: input.name.trim(),
+      baseUrl: input.baseUrl.trim().replace(/\/+$/, ""),
+      apiKey: input.apiKey.trim(),
+      selectedModel: input.selectedModel.trim(),
+      models: input.models,
+      isActive,
+      createdAt,
+    };
+    list.unshift(item);
+    writeLocalProviders(list);
+    return toPublicProvider(item);
+  }
+
+  const existing = await db.select({ id: providersTable.id }).from(providersTable).limit(1);
+  const isActive = existing.length === 0;
+  const cleanUrl = input.baseUrl.trim().replace(/\/+$/, "");
+
+  await db.insert(providersTable).values({
+    id,
+    name: input.name.trim(),
+    baseUrl: cleanUrl,
+    apiKey: input.apiKey.trim(),
+    selectedModel: input.selectedModel.trim(),
+    modelsJson: JSON.stringify(input.models),
+    isActive,
+  });
+
+  return toPublicProvider({
+    id,
+    name: input.name.trim(),
+    baseUrl: cleanUrl,
+    apiKey: input.apiKey.trim(),
+    selectedModel: input.selectedModel.trim(),
+    models: input.models,
+    isActive,
+    createdAt,
+  });
+}
+
+export async function updateProvider(
+  id: string,
+  patch: {
+    selectedModel?: string;
+    models?: string[];
+    isActive?: boolean;
+  }
+): Promise<ProviderConfig | null> {
+  const db = getPgDb();
+  if (!db) {
+    const list = readLocalProviders();
+    const target = list.find((p) => p.id === id);
+    if (!target) return null;
+    if (patch.isActive) {
+      for (const p of list) p.isActive = p.id === id;
+    }
+    if (patch.selectedModel !== undefined) target.selectedModel = patch.selectedModel;
+    if (patch.models !== undefined) target.models = patch.models;
+    writeLocalProviders(list);
+    return toPublicProvider(target);
+  }
+
+  if (patch.isActive) {
+    await db.update(providersTable).set({ isActive: false });
+  }
+  const updates: Record<string, unknown> = {};
+  if (patch.isActive !== undefined) updates.isActive = patch.isActive;
+  if (patch.selectedModel !== undefined) updates.selectedModel = patch.selectedModel;
+  if (patch.models !== undefined) updates.modelsJson = JSON.stringify(patch.models);
+
+  await db.update(providersTable).set(updates).where(eq(providersTable.id, id));
+  const all = await listProviders();
+  return all.find((p) => p.id === id) ?? null;
+}
+
+export async function deleteProvider(id: string): Promise<boolean> {
+  const db = getPgDb();
+  if (!db) {
+    const list = readLocalProviders();
+    const next = list.filter((p) => p.id !== id);
+    if (next.length === list.length) return false;
+    writeLocalProviders(next);
+    return true;
+  }
+  const deleted = await db
+    .delete(providersTable)
+    .where(eq(providersTable.id, id))
+    .returning({ id: providersTable.id });
+  return deleted.length > 0;
 }

@@ -20,6 +20,7 @@ import { ShortcutsModal } from "./ShortcutsModal";
 import { AuthModal } from "./AuthModal";
 import { ListView } from "./ListView";
 import { CycleView } from "./CycleView";
+import { SettingsView } from "./SettingsView";
 import { Toast, type ToastMessage } from "./Toast";
 
 interface CadenceAppProps {
@@ -298,6 +299,8 @@ export function CadenceApp({
         setViewMode("list");
       } else if (e.key === "3") {
         setViewMode("cycle");
+      } else if (e.key === "4") {
+        setViewMode("settings");
       }
     };
 
@@ -375,6 +378,7 @@ export function CadenceApp({
             { id: "board", label: "Active Cycle", count: teamFiltered.length },
             { id: "list", label: "Issue List", count: filteredIssues.length },
             { id: "cycle", label: "Cycle Insights", count: null },
+            { id: "settings", label: "Settings", count: null },
           ] as const
         ).map((item) => {
           const active = viewMode === item.id;
@@ -641,6 +645,12 @@ export function CadenceApp({
           {viewMode === "cycle" && (
             <div key="view-cycle" className="animate-view-enter">
               <CycleView issues={teamFiltered} />
+            </div>
+          )}
+
+          {viewMode === "settings" && (
+            <div key="view-settings" className="animate-view-enter">
+              <SettingsView onNotify={notify} />
             </div>
           )}
         </main>

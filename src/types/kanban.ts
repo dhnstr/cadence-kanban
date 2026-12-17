@@ -2,7 +2,19 @@ export type IssueStatus = "backlog" | "in_progress" | "in_review" | "done";
 export type IssuePriority = "urgent" | "high" | "medium" | "low";
 export type PrState = "passing" | "approved" | "running" | null;
 export type TeamId = "core" | "api" | "design";
-export type ViewMode = "board" | "list" | "cycle";
+export type ViewMode = "board" | "list" | "cycle" | "settings";
+
+export interface ProviderConfig {
+  id: string;
+  name: string;
+  baseUrl: string;
+  apiKeyMasked: string;
+  hasApiKey: boolean;
+  selectedModel: string;
+  models: string[];
+  isActive: boolean;
+  createdAt: string;
+}
 export type FocusFilter = "all" | "my_focus" | "blocked" | "pr_ready" | "due_today";
 
 export interface Member {
