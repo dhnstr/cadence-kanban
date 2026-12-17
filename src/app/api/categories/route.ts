@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createCategory, listCategories } from "@/db/store";
+import { getSessionUser } from "@/lib/auth";
 
 const CreateCategorySchema = z.object({
   name: z.string().min(1).max(32),
@@ -9,7 +10,8 @@ const CreateCategorySchema = z.object({
 
 export async function GET() {
   try {
-    const categories = await listCategories();
+    const user = await getSessionUser();
+    const categories = await listCategories(user.id);
     return NextResponse.json({ categories });
   } catch (err) {
     console.error("GET /api/categories failed:", err);
@@ -19,12 +21,17 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    const user = await getSessionUser();
     const body = await request.json();
     const parsed = CreateCategorySchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid category" }, { status: 400 });
     }
-    const category = await createCategory(parsed.data);
+    const category = await createCategory({
+      userId: user.id,
+      name: parsed.data.name,
+      color: parsed.data.color,
+    });
     return NextResponse.json({ category }, { status: 201 });
   } catch (err) {
     console.error("POST /api/categories failed:", err);

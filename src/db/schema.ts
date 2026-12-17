@@ -59,7 +59,8 @@ export const providersTable = pgTable("providers", {
 
 export const categoriesTable = pgTable("categories", {
   id: text("id").primaryKey(),
-  name: text("name").notNull().unique(),
+  userId: text("user_id").notNull().default("dhanu"),
+  name: text("name").notNull(),
   color: text("color").notNull().default("#52525B"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ArrowRight, ChevronDown, GitPullRequest } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, GitPullRequest } from "lucide-react";
 import type { Issue, IssuePriority, IssueStatus } from "@/types/kanban";
 import { MEMBERS } from "@/types/kanban";
 import { PrioritySignal } from "./PrioritySignal";
@@ -119,6 +119,20 @@ export function KanbanCardContent({
             >
               <GitPullRequest className="w-3 h-3" />#{issue.prNumber}
             </span>
+          )}
+          {!isOverlay && !isDone && onQuickUpdate && (
+            <button
+              type="button"
+              title="Mark as Done"
+              onPointerDown={stopDrag}
+              onClick={(e) => {
+                e.stopPropagation();
+                onQuickUpdate(issue.id, { status: "done" });
+              }}
+              className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-0.5 rounded hover:bg-emerald-50 text-zinc-400 hover:text-emerald-700 transition-all cursor-pointer"
+            >
+              <Check className="w-3 h-3" />
+            </button>
           )}
           {!isOverlay && nextStatus && onQuickUpdate && (
             <button

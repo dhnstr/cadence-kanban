@@ -23,6 +23,7 @@ import { ListView } from "./ListView";
 import { CycleView } from "./CycleView";
 import { SettingsView } from "./SettingsView";
 import { AiAssistModal } from "./AiAssistModal";
+import { SearchableSelect } from "./SearchableSelect";
 import { Toast, type ToastMessage } from "./Toast";
 
 interface CadenceAppProps {
@@ -42,6 +43,8 @@ export function CadenceApp({
   const [categories, setCategories] = useState<CategoryItem[]>(initialCategories);
   const [viewMode, setViewMode] = useState<ViewMode>("board");
   const [focusFilter, setFocusFilter] = useState<FocusFilter>("all");
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [inlineSearch, setInlineSearch] = useState<string>("");
   const [activeTeam, setActiveTeam] = useState<TeamId | "all">("all");
   const [currentUser, setCurrentUser] = useState<SessionUser>(initialUser);
   const [showAuth, setShowAuth] = useState(false);
@@ -69,19 +72,37 @@ export function CadenceApp({
   }, [issues, activeTeam]);
 
   const filteredIssues = useMemo(() => {
+    let base = teamFiltered;
     switch (focusFilter) {
       case "my_focus":
-        return teamFiltered.filter((i) => i.assigneeId === currentUserId);
+        base = base.filter((i) => i.assigneeId === currentUserId);
+        break;
       case "blocked":
-        return teamFiltered.filter((i) => Boolean(i.blockedByKey));
+        base = base.filter((i) => Boolean(i.blockedByKey));
+        break;
       case "pr_ready":
-        return teamFiltered.filter((i) => Boolean(i.prNumber));
+        base = base.filter((i) => Boolean(i.prNumber));
+        break;
       case "due_today":
-        return teamFiltered.filter((i) => i.isDueToday);
-      default:
-        return teamFiltered;
+        base = base.filter((i) => i.isDueToday);
+        break;
     }
-  }, [teamFiltered, focusFilter, currentUserId]);
+    if (categoryFilter !== "all") {
+      base = base.filter(
+        (i) => i.tag.toLowerCase() === categoryFilter.toLowerCase()
+      );
+    }
+    const q = inlineSearch.trim().toLowerCase();
+    if (q) {
+      base = base.filter(
+        (i) =>
+          i.key.toLowerCase().includes(q) ||
+          i.title.toLowerCase().includes(q) ||
+          i.tag.toLowerCase().includes(q)
+      );
+    }
+    return base;
+  }, [teamFiltered, focusFilter, categoryFilter, inlineSearch, currentUserId]);
 
   const counts = useMemo(
     () => ({
@@ -655,79 +676,113 @@ export function CadenceApp({
               className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-zinc-900 text-white text-xs font-medium hover:bg-zinc-800 cursor-pointer transition-transform active:scale-[0.98]"
             >
               <Plus className="w-3.5 h-3.5" />
-              New issue
+              New task
             </button>
           </div>
         </header>
 
-        {/* Underlined Filter Tabs (clean, zero pill-soup) */}
-        <div className="h-10 px-4 sm:px-6 bg-[#fbfbfa] border-b border-[#e6e6e3] flex items-center justify-between gap-4 overflow-x-auto shrink-0">
-          <div className="flex items-center gap-5 h-full shrink-0">
-            {(
-              [
-                { id: "all", label: "All tasks", count: teamFiltered.length },
-                { id: "my_focus", label: "Assigned to me", count: counts.myFocus },
-                { id: "blocked", label: "Blocked", count: counts.blocked },
-                { id: "due_today", label: "Due today", count: counts.dueToday },
-              ] as const
-            ).map((tab) => {
-              const active = focusFilter === tab.id;
-              return (
+        {/* Task Filter Strip — only shown on Board and List views */}
+        {(viewMode === "board" || viewMode === "list") && (
+          <div className="min-h-10 px-4 sm:px-6 py-1.5 bg-[#fbfbfa] border-b border-[#e6e6e3] flex items-center justify-between gap-4 overflow-x-auto shrink-0">
+            <div className="flex items-center gap-5 h-7 shrink-0">
+              {(
+                [
+                  { id: "all", label: "All tasks", count: teamFiltered.length },
+                  { id: "my_focus", label: "Assigned to me", count: counts.myFocus },
+                  { id: "blocked", label: "Blocked", count: counts.blocked },
+                  { id: "due_today", label: "Due today", count: counts.dueToday },
+                ] as const
+              ).map((tab) => {
+                const active = focusFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setFocusFilter(tab.id)}
+                    className={`relative h-full inline-flex items-center gap-1.5 text-xs cursor-pointer transition-colors ${
+                      active
+                        ? "text-zinc-900 font-semibold"
+                        : "text-zinc-500 hover:text-zinc-800"
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span className="font-mono text-[10.5px] text-zinc-400">
+                      {tab.count}
+                    </span>
+                    {active && (
+                      <span className="absolute -bottom-1.5 left-0 right-0 h-[2px] bg-zinc-900 rounded-t" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {/* Instant Search */}
+              <div className="relative hidden sm:block w-40">
+                <Search className="w-3 h-3 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={inlineSearch}
+                  onChange={(e) => setInlineSearch(e.target.value)}
+                  placeholder="Filter tasks..."
+                  className="w-full h-7 pl-7 pr-2 rounded-md border border-[#e6e6e3] bg-white text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-900"
+                />
+              </div>
+
+              {/* Master Category Filter */}
+              <div className="w-36">
+                <SearchableSelect
+                  compact
+                  searchable={categories.length > 5}
+                  value={categoryFilter}
+                  options={[
+                    { value: "all", label: "All categories" },
+                    ...categories.map((c) => ({
+                      value: c.name,
+                      label: c.name,
+                      dotColor: c.color,
+                    })),
+                  ]}
+                  onChange={setCategoryFilter}
+                  ariaLabel="Filter by category"
+                  align="right"
+                />
+              </div>
+
+              {issues.length > 0 && (
                 <button
-                  key={tab.id}
                   type="button"
-                  onClick={() => setFocusFilter(tab.id)}
-                  className={`relative h-full inline-flex items-center gap-1.5 text-xs cursor-pointer transition-colors ${
-                    active
-                      ? "text-zinc-900 font-semibold"
-                      : "text-zinc-500 hover:text-zinc-800"
+                  onClick={() => {
+                    if (selectionMode || checkedIds.size > 0) {
+                      setSelectionMode(false);
+                      setCheckedIds(new Set());
+                      setConfirmDeleteAll(false);
+                    } else {
+                      setSelectionMode(true);
+                    }
+                  }}
+                  className={`inline-flex items-center gap-1.5 text-xs h-7 px-2.5 rounded-md border cursor-pointer transition-colors ${
+                    selectionMode || checkedIds.size > 0
+                      ? "bg-zinc-900 border-zinc-900 text-white font-medium"
+                      : "bg-white border-[#e6e6e3] text-zinc-600 hover:text-zinc-900 hover:border-zinc-300"
                   }`}
                 >
-                  <span>{tab.label}</span>
-                  <span className="font-mono text-[10.5px] text-zinc-400">
-                    {tab.count}
-                  </span>
-                  {active && (
-                    <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-zinc-900 rounded-t" />
-                  )}
+                  <CheckSquare className="w-3.5 h-3.5" />
+                  {checkedIds.size > 0 ? `${checkedIds.size}` : "Select"}
                 </button>
-              );
-            })}
-          </div>
+              )}
 
-          <div className="flex items-center gap-3 shrink-0">
-            {issues.length > 0 && (
               <button
                 type="button"
-                onClick={() => {
-                  if (selectionMode || checkedIds.size > 0) {
-                    setSelectionMode(false);
-                    setCheckedIds(new Set());
-                    setConfirmDeleteAll(false);
-                  } else {
-                    setSelectionMode(true);
-                  }
-                }}
-                className={`inline-flex items-center gap-1.5 text-xs px-2 py-1 rounded cursor-pointer transition-colors ${
-                  selectionMode || checkedIds.size > 0
-                    ? "bg-zinc-900 text-white font-medium"
-                    : "text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/60"
-                }`}
+                onClick={() => setShowShortcuts(true)}
+                className="hidden md:inline-flex items-center gap-1 font-mono text-[11px] text-zinc-400 hover:text-zinc-700 cursor-pointer ml-1"
               >
-                <CheckSquare className="w-3.5 h-3.5" />
-                {checkedIds.size > 0 ? `${checkedIds.size} selected` : "Select"}
+                <kbd className="px-1.5 py-0.5 rounded border border-zinc-200 bg-white">?</kbd>
               </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setShowShortcuts(true)}
-              className="hidden md:inline-flex items-center gap-1 font-mono text-[11px] text-zinc-400 hover:text-zinc-700 cursor-pointer shrink-0"
-            >
-              Shortcuts <kbd className="px-1 rounded border border-zinc-200 bg-white">?</kbd>
-            </button>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Workspace Canvas */}
         <main className="flex-1 overflow-auto">

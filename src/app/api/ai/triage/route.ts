@@ -9,6 +9,7 @@ import {
   listProviders,
   updateIssue,
 } from "@/db/store";
+import { getSessionUser } from "@/lib/auth";
 
 const StatusEnum = z.enum(["backlog", "in_progress", "in_review", "done"]);
 const PriorityEnum = z.enum(["urgent", "high", "medium", "low"]);
@@ -144,9 +145,10 @@ export async function POST(request: Request) {
       );
     }
 
+    const sessionUser = await getSessionUser();
     const [{ issues: currentIssues }, categories] = await Promise.all([
       listIssues(),
-      listCategories(),
+      listCategories(sessionUser.id),
     ]);
     const categoryNames = categories.map((c) => c.name);
     const boardSummary = currentIssues.map((i) => ({

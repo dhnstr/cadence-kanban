@@ -13,7 +13,7 @@ export default async function HomePage() {
 
   const [{ issues, storage }, categories] = await Promise.all([
     listIssues(),
-    listCategories(),
+    listCategories(sessionUser.id),
   ]);
 
   return (
