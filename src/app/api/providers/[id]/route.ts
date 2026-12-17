@@ -4,7 +4,7 @@ import { deleteProvider, updateProvider } from "@/db/store";
 
 const PatchProviderSchema = z.object({
   selectedModel: z.string().max(160).optional(),
-  models: z.array(z.string().max(160)).max(500).optional(),
+  models: z.array(z.string().max(160)).max(2000).optional(),
   isActive: z.boolean().optional(),
 });
 

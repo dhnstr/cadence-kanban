@@ -319,11 +319,12 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
             </span>
             {loadedModels.length > 0 ? (
               <SearchableSelect
+                allowCustom
                 value={selectedModel}
                 options={modelOptions}
                 onChange={setSelectedModel}
-                placeholder="Select a model..."
-                searchPlaceholder="Filter loaded models..."
+                placeholder="Select or type a model..."
+                searchPlaceholder="Search or type custom model ID..."
                 ariaLabel="Select default model"
               />
             ) : (
@@ -400,12 +401,13 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
                 <div className="w-52">
                   <SearchableSelect
                     compact
+                    allowCustom
                     value={p.selectedModel}
                     options={p.models.map((m) => ({ value: m, label: m }))}
                     onChange={(val) =>
                       handleUpdateProvider(p.id, { selectedModel: val })
                     }
-                    searchPlaceholder="Filter models..."
+                    searchPlaceholder="Filter or type custom model..."
                     ariaLabel={`Model for ${p.name}`}
                     align="right"
                   />

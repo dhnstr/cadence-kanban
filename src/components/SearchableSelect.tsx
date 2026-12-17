@@ -18,6 +18,7 @@ interface SearchableSelectProps<T extends string = string> {
   placeholder?: string;
   searchPlaceholder?: string;
   searchable?: boolean;
+  allowCustom?: boolean;
   ariaLabel?: string;
   compact?: boolean;
   align?: "left" | "right";
@@ -30,6 +31,7 @@ export function SearchableSelect<T extends string = string>({
   placeholder = "Select...",
   searchPlaceholder = "Search...",
   searchable = true,
+  allowCustom = false,
   ariaLabel,
   compact = false,
   align = "left",
@@ -144,7 +146,7 @@ export function SearchableSelect<T extends string = string>({
             />
           )}
           <span className="truncate font-medium text-zinc-900">
-            {selected ? selected.label : placeholder}
+            {selected ? selected.label : value || placeholder}
           </span>
         </span>
         <ChevronDown
@@ -178,11 +180,28 @@ export function SearchableSelect<T extends string = string>({
           )}
 
           <div className="max-h-56 overflow-y-auto p-1">
-            {filtered.length === 0 && (
+            {filtered.length === 0 && !allowCustom && (
               <div className="px-2.5 py-3 text-center text-xs text-zinc-400">
                 No matching options
               </div>
             )}
+            {allowCustom &&
+              query.trim() &&
+              !options.some((o) => o.value === query.trim()) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChange(query.trim() as T);
+                    setOpen(false);
+                  }}
+                  className="w-full px-2.5 py-1.5 rounded-md flex items-center justify-between gap-2 text-left text-xs bg-zinc-100 hover:bg-zinc-200 text-zinc-900 font-medium cursor-pointer mb-1"
+                >
+                  <span className="truncate font-mono">
+                    Use &quot;{query.trim()}&quot;
+                  </span>
+                  <span className="text-[10px] text-zinc-500 shrink-0">Custom</span>
+                </button>
+              )}
             {filtered.map((opt, idx) => {
               const isSelected = opt.value === value;
               const isHighlighted = idx === highlightIdx;

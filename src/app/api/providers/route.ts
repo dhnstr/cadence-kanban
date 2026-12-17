@@ -9,7 +9,7 @@ const CreateProviderSchema = z.object({
   }),
   apiKey: z.string().max(400).default(""),
   selectedModel: z.string().max(160).default(""),
-  models: z.array(z.string().max(160)).max(500).default([]),
+  models: z.array(z.string().max(160)).max(2000).default([]),
 });
 
 export async function GET() {
