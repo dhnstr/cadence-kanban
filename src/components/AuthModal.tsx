@@ -14,18 +14,20 @@ interface AuthModalProps {
 }
 
 const ROLE_OPTIONS = [
-  { value: "Fullstack", label: "Fullstack Engineer" },
-  { value: "Frontend", label: "Frontend Engineer" },
-  { value: "Backend", label: "Backend Engineer" },
-  { value: "Product", label: "Product Manager" },
-  { value: "Designer", label: "Product Designer" },
+  { value: "Personal", label: "Personal" },
+  { value: "Team Lead", label: "Team Lead" },
+  { value: "Developer", label: "Developer" },
+  { value: "Designer", label: "Designer" },
+  { value: "Marketing", label: "Marketing" },
+  { value: "Operations", label: "Operations" },
+  { value: "Student", label: "Student" },
 ];
 
 export function AuthModal({ currentUser, onClose, onSuccess }: AuthModalProps) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState("Fullstack");
+  const [role, setRole] = useState("Personal");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

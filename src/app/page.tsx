@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { listIssues } from "@/db/store";
+import { listCategories, listIssues } from "@/db/store";
 import { getSessionUser } from "@/lib/auth";
 import { CadenceApp } from "@/components/CadenceApp";
 
@@ -11,11 +11,15 @@ export default async function HomePage() {
     redirect("/login");
   }
 
-  const { issues, storage } = await listIssues();
+  const [{ issues, storage }, categories] = await Promise.all([
+    listIssues(),
+    listCategories(),
+  ]);
 
   return (
     <CadenceApp
       initialIssues={issues}
+      initialCategories={categories}
       storageMode={storage}
       initialUser={sessionUser}
     />

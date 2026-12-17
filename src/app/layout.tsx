@@ -15,9 +15,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Cadence — Engineering Kanban & Cycle Tracker",
+  title: "Cadence — Smart Kanban & Task Workspace",
   description:
-    "Keyboard-first issue tracker with WIP limits, GitHub PR signals, dependency tracking, and optimistic Postgres sync.",
+    "Clean Kanban & task workspace with WIP limits, custom categories, keyboard-first command palette, and built-in AI Assistant.",
 };
 
 export default function RootLayout({

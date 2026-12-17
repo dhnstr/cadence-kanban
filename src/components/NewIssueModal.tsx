@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { X } from "lucide-react";
-import type { Issue, IssuePriority, IssueStatus, TeamId } from "@/types/kanban";
+import type { CategoryItem, Issue, IssuePriority, IssueStatus, TeamId } from "@/types/kanban";
 import { COLUMNS, MEMBERS, TEAMS } from "@/types/kanban";
 import type { SessionUser } from "@/lib/auth";
 import { PrioritySignal, StatusIcon } from "./PrioritySignal";
@@ -13,6 +13,7 @@ interface NewIssueModalProps {
   defaultTeam?: TeamId;
   currentUser: SessionUser;
   allIssues: Issue[];
+  categories: CategoryItem[];
   onClose: () => void;
   onCreate: (payload: {
     title: string;
@@ -32,6 +33,7 @@ export function NewIssueModal({
   defaultTeam = "core",
   currentUser,
   allIssues,
+  categories,
   onClose,
   onCreate,
 }: NewIssueModalProps) {
@@ -39,7 +41,7 @@ export function NewIssueModal({
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState<IssueStatus>(defaultStatus);
   const [priority, setPriority] = useState<IssuePriority>("medium");
-  const [tag, setTag] = useState("Core");
+  const [tag, setTag] = useState(categories[0]?.name ?? "General");
   const [teamId, setTeamId] = useState<TeamId>(defaultTeam);
   const [assigneeId, setAssigneeId] = useState(currentUser.id);
   const [blockedByKey, setBlockedByKey] = useState<string>("");
@@ -89,6 +91,15 @@ export function NewIssueModal({
     []
   );
 
+  const categoryOptions: SelectOption<string>[] = useMemo(
+    () =>
+      categories.map((c) => ({
+        value: c.name,
+        label: c.name,
+        dotColor: c.color,
+      })),
+    [categories]
+  );
   const blockerOptions: SelectOption<string>[] = useMemo(
     () => [
       { value: "", label: "None" },
@@ -201,25 +212,27 @@ export function NewIssueModal({
             </div>
 
             <div className="flex flex-col gap-1">
-              <span className="text-zinc-500 font-medium">Team</span>
+              <span className="text-zinc-500 font-medium">Workspace</span>
               <SearchableSelect
                 searchable={false}
                 value={teamId}
                 options={teamOptions}
                 onChange={setTeamId}
-                ariaLabel="New issue team"
+                ariaLabel="New task workspace"
               />
             </div>
 
-            <label className="flex flex-col gap-1">
-              <span className="text-zinc-500 font-medium">Tag</span>
-              <input
-                type="text"
+            <div className="flex flex-col gap-1">
+              <span className="text-zinc-500 font-medium">Category</span>
+              <SearchableSelect
+                allowCustom
                 value={tag}
-                onChange={(e) => setTag(e.target.value)}
-                className="h-8 border border-zinc-200 rounded-md px-2.5 bg-white text-zinc-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                options={categoryOptions}
+                onChange={setTag}
+                searchPlaceholder="Pick or type category..."
+                ariaLabel="New task category"
               />
-            </label>
+            </div>
 
             <label className="flex flex-col gap-1">
               <span className="text-zinc-500 font-medium">Due</span>

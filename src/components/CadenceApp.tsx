@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CheckSquare, LogIn, Menu, Plus, Search, Sparkles, Trash2, X } from "lucide-react";
 import type {
+  CategoryItem,
   FocusFilter,
   Issue,
   IssuePriority,
@@ -26,16 +27,19 @@ import { Toast, type ToastMessage } from "./Toast";
 
 interface CadenceAppProps {
   initialIssues: Issue[];
+  initialCategories: CategoryItem[];
   storageMode: "postgres" | "local";
   initialUser: SessionUser;
 }
 
 export function CadenceApp({
   initialIssues,
+  initialCategories,
   storageMode,
   initialUser,
 }: CadenceAppProps) {
   const [issues, setIssues] = useState<Issue[]>(initialIssues);
+  const [categories, setCategories] = useState<CategoryItem[]>(initialCategories);
   const [viewMode, setViewMode] = useState<ViewMode>("board");
   const [focusFilter, setFocusFilter] = useState<FocusFilter>("all");
   const [activeTeam, setActiveTeam] = useState<TeamId | "all">("all");
@@ -420,7 +424,7 @@ export function CadenceApp({
               Cadence
             </div>
             <div className="text-[11px] text-zinc-500 leading-tight">
-              Core Platform
+              Task Workspace
             </div>
           </div>
         </div>
@@ -455,9 +459,9 @@ export function CadenceApp({
       <nav className="px-2.5 space-y-0.5" aria-label="Primary">
         {(
           [
-            { id: "board", label: "Active Cycle", count: teamFiltered.length },
-            { id: "list", label: "Issue List", count: filteredIssues.length },
-            { id: "cycle", label: "Cycle Insights", count: null },
+            { id: "board", label: "Active Board", count: teamFiltered.length },
+            { id: "list", label: "Task List", count: filteredIssues.length },
+            { id: "cycle", label: "Overview", count: null },
             { id: "settings", label: "Settings", count: null },
           ] as const
         ).map((item) => {
@@ -489,10 +493,10 @@ export function CadenceApp({
 
       <div className="my-3.5 mx-3 border-t border-[#e6e6e3]" />
 
-      {/* Teams */}
+      {/* Workspaces */}
       <div className="px-2.5 flex-1 overflow-y-auto">
         <div className="px-2 pb-1.5 text-[11px] font-medium text-zinc-400">
-          Teams
+          Workspaces
         </div>
         <button
           type="button"
@@ -507,7 +511,7 @@ export function CadenceApp({
           }`}
         >
           <span className="w-1.5 h-1.5 rounded-full bg-zinc-400" />
-          All Teams
+          All Workspaces
         </button>
         {TEAMS.map((team) => {
           const active = activeTeam === team.id;
@@ -603,7 +607,7 @@ export function CadenceApp({
               </span>
               <span className="text-zinc-300 hidden sm:inline">/</span>
               <h1 className="font-semibold text-zinc-900 truncate">
-                Cycle 14
+                {viewMode === "settings" ? "Settings" : "Active Board"}
               </h1>
               <span className="font-mono text-[11px] text-zinc-400 hidden md:inline">
                 · {counts.donePct}% done
@@ -661,10 +665,9 @@ export function CadenceApp({
           <div className="flex items-center gap-5 h-full shrink-0">
             {(
               [
-                { id: "all", label: "All issues", count: teamFiltered.length },
+                { id: "all", label: "All tasks", count: teamFiltered.length },
                 { id: "my_focus", label: "Assigned to me", count: counts.myFocus },
                 { id: "blocked", label: "Blocked", count: counts.blocked },
-                { id: "pr_ready", label: "Pull requests", count: counts.prReady },
                 { id: "due_today", label: "Due today", count: counts.dueToday },
               ] as const
             ).map((tab) => {
@@ -770,7 +773,11 @@ export function CadenceApp({
 
           {viewMode === "settings" && (
             <div key="view-settings" className="animate-view-enter">
-              <SettingsView onNotify={notify} />
+              <SettingsView
+                categories={categories}
+                onCategoriesChange={setCategories}
+                onNotify={notify}
+              />
             </div>
           )}
         </main>
@@ -782,6 +789,7 @@ export function CadenceApp({
           key={selectedIssue.id}
           issue={selectedIssue}
           allIssues={issues}
+          categories={categories}
           currentUser={currentUser}
           onClose={() => setSelectedIssueId(null)}
           onUpdate={handleUpdateIssue}
@@ -809,6 +817,7 @@ export function CadenceApp({
           defaultTeam={activeTeam === "all" ? "core" : activeTeam}
           currentUser={currentUser}
           allIssues={issues}
+          categories={categories}
           onClose={() => setNewIssueStatus(null)}
           onCreate={handleCreateIssue}
         />

@@ -4,6 +4,12 @@ export type PrState = "passing" | "approved" | "running" | null;
 export type TeamId = "core" | "api" | "design";
 export type ViewMode = "board" | "list" | "cycle" | "settings";
 
+export interface CategoryItem {
+  id: string;
+  name: string;
+  color: string;
+}
+
 export interface ProviderConfig {
   id: string;
   name: string;
@@ -77,13 +83,13 @@ export const COLUMNS: ColumnConfig[] = [
 ];
 
 export const MEMBERS: Member[] = [
-  { id: "dhanu", name: "Dhanu", initials: "DN", role: "Fullstack", color: "#2563EB" },
-  { id: "arif", name: "Arif", initials: "AR", role: "Frontend", color: "#4F46E5" },
-  { id: "mika", name: "Mika", initials: "MK", role: "Backend", color: "#D97706" },
+  { id: "dhanu", name: "Dhanu", initials: "DN", role: "Owner", color: "#2563EB" },
+  { id: "arif", name: "Arif", initials: "AR", role: "Member", color: "#4F46E5" },
+  { id: "mika", name: "Mika", initials: "MK", role: "Member", color: "#D97706" },
 ];
 
 export const TEAMS: { id: TeamId; name: string; color: string }[] = [
-  { id: "core", name: "Core Platform", color: "#2563EB" },
-  { id: "api", name: "API & Auth", color: "#D97706" },
-  { id: "design", name: "Design System", color: "#16A34A" },
+  { id: "core", name: "Personal", color: "#2563EB" },
+  { id: "api", name: "Work", color: "#D97706" },
+  { id: "design", name: "Projects", color: "#16A34A" },
 ];

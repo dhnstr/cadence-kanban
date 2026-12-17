@@ -3,9 +3,10 @@ import path from "node:path";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { asc, desc, eq, inArray } from "drizzle-orm";
-import { issuesTable, subtasksTable, commentsTable, providersTable } from "./schema";
+import { issuesTable, subtasksTable, commentsTable, providersTable, categoriesTable } from "./schema";
 import { SEED_ISSUES } from "./seed";
 import type {
+  CategoryItem,
   Comment,
   Issue,
   IssuePriority,
@@ -613,5 +614,105 @@ export async function deleteProvider(id: string): Promise<boolean> {
     .delete(providersTable)
     .where(eq(providersTable.id, id))
     .returning({ id: providersTable.id });
+  return deleted.length > 0;
+}
+
+// --- Master Categories ---
+
+const DEFAULT_CATEGORIES: CategoryItem[] = [
+  { id: "cat-general", name: "General", color: "#52525B" },
+  { id: "cat-work", name: "Work", color: "#2563EB" },
+  { id: "cat-personal", name: "Personal", color: "#0D9488" },
+  { id: "cat-design", name: "Design", color: "#9333EA" },
+  { id: "cat-finance", name: "Finance", color: "#D97706" },
+  { id: "cat-study", name: "Study", color: "#16A34A" },
+];
+
+const CATEGORIES_FILE = path.join(DATA_DIR, "categories.json");
+let memoryCategories: CategoryItem[] | null = null;
+
+function readLocalCategories(): CategoryItem[] {
+  if (memoryCategories) return memoryCategories;
+  try {
+    if (fs.existsSync(CATEGORIES_FILE)) {
+      memoryCategories = JSON.parse(fs.readFileSync(CATEGORIES_FILE, "utf8")) as CategoryItem[];
+      return memoryCategories;
+    }
+  } catch {
+    // ignore
+  }
+  memoryCategories = [...DEFAULT_CATEGORIES];
+  return memoryCategories;
+}
+
+function writeLocalCategories(list: CategoryItem[]): void {
+  memoryCategories = list;
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(CATEGORIES_FILE, JSON.stringify(list, null, 2), "utf8");
+  } catch {
+    // ignore
+  }
+}
+
+export async function listCategories(): Promise<CategoryItem[]> {
+  const db = getPgDb();
+  if (!db) {
+    return readLocalCategories();
+  }
+  const rows = await db
+    .select()
+    .from(categoriesTable)
+    .orderBy(asc(categoriesTable.createdAt));
+
+  if (rows.length === 0) {
+    for (const c of DEFAULT_CATEGORIES) {
+      await db
+        .insert(categoriesTable)
+        .values({ id: c.id, name: c.name, color: c.color })
+        .onConflictDoNothing();
+    }
+    return DEFAULT_CATEGORIES;
+  }
+
+  return rows.map((r) => ({ id: r.id, name: r.name, color: r.color }));
+}
+
+export async function createCategory(input: {
+  name: string;
+  color: string;
+}): Promise<CategoryItem> {
+  const id = `cat-${Date.now()}`;
+  const cleanName = input.name.trim();
+  const cleanColor = input.color.trim() || "#52525B";
+  const db = getPgDb();
+
+  if (!db) {
+    const list = readLocalCategories();
+    const item: CategoryItem = { id, name: cleanName, color: cleanColor };
+    list.push(item);
+    writeLocalCategories(list);
+    return item;
+  }
+
+  await db
+    .insert(categoriesTable)
+    .values({ id, name: cleanName, color: cleanColor });
+  return { id, name: cleanName, color: cleanColor };
+}
+
+export async function deleteCategory(id: string): Promise<boolean> {
+  const db = getPgDb();
+  if (!db) {
+    const list = readLocalCategories();
+    const next = list.filter((c) => c.id !== id);
+    if (next.length === list.length) return false;
+    writeLocalCategories(next);
+    return true;
+  }
+  const deleted = await db
+    .delete(categoriesTable)
+    .where(eq(categoriesTable.id, id))
+    .returning({ id: categoriesTable.id });
   return deleted.length > 0;
 }

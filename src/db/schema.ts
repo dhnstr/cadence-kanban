@@ -56,3 +56,10 @@ export const providersTable = pgTable("providers", {
   isActive: boolean("is_active").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const categoriesTable = pgTable("categories", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  color: text("color").notNull().default("#52525B"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

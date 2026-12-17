@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { X, Trash2, Plus, Check, GitBranch } from "lucide-react";
-import type { Issue, IssuePriority, IssueStatus } from "@/types/kanban";
+import type { CategoryItem, Issue, IssuePriority, IssueStatus } from "@/types/kanban";
 import { COLUMNS, MEMBERS } from "@/types/kanban";
 import type { SessionUser } from "@/lib/auth";
 import { PrioritySignal, StatusIcon } from "./PrioritySignal";
@@ -11,6 +11,7 @@ import { SearchableSelect, type SelectOption } from "./SearchableSelect";
 interface IssueDrawerProps {
   issue: Issue;
   allIssues: Issue[];
+  categories: CategoryItem[];
   currentUser: SessionUser;
   onClose: () => void;
   onUpdate: (id: string, patch: Partial<Issue>) => Promise<void>;
@@ -23,6 +24,7 @@ interface IssueDrawerProps {
 export function IssueDrawer({
   issue,
   allIssues,
+  categories,
   currentUser,
   onClose,
   onUpdate,
@@ -86,6 +88,16 @@ export function IssueDrawer({
       { value: "low", label: "Low", icon: <PrioritySignal priority="low" /> },
     ],
     []
+  );
+
+  const categoryOptions: SelectOption<string>[] = useMemo(
+    () =>
+      categories.map((c) => ({
+        value: c.name,
+        label: c.name,
+        dotColor: c.color,
+      })),
+    [categories]
   );
 
   const blockerOptions: SelectOption<string>[] = useMemo(
@@ -226,6 +238,18 @@ export function IssueDrawer({
                 options={priorityOptions}
                 onChange={(val) => onUpdate(issue.id, { priority: val })}
                 ariaLabel="Issue priority"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <span className="text-zinc-500 font-medium">Category</span>
+              <SearchableSelect
+                allowCustom
+                value={issue.tag}
+                options={categoryOptions}
+                onChange={(val) => onUpdate(issue.id, { tag: val })}
+                searchPlaceholder="Pick or type category..."
+                ariaLabel="Task category"
               />
             </div>
 

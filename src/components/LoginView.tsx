@@ -7,18 +7,20 @@ import { MEMBERS } from "@/types/kanban";
 import { SearchableSelect } from "./SearchableSelect";
 
 const ROLE_OPTIONS = [
-  { value: "Fullstack", label: "Fullstack Engineer" },
-  { value: "Frontend", label: "Frontend Engineer" },
-  { value: "Backend", label: "Backend Engineer" },
-  { value: "Product", label: "Product Manager" },
-  { value: "Designer", label: "Product Designer" },
+  { value: "Personal", label: "Personal" },
+  { value: "Team Lead", label: "Team Lead" },
+  { value: "Developer", label: "Developer" },
+  { value: "Designer", label: "Designer" },
+  { value: "Marketing", label: "Marketing" },
+  { value: "Operations", label: "Operations" },
+  { value: "Student", label: "Student" },
 ];
 
 export function LoginView() {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState("Fullstack");
+  const [role, setRole] = useState("Personal");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -90,7 +92,7 @@ export function LoginView() {
           </span>
         </div>
         <span className="font-mono text-[11px] text-zinc-400">
-          Cycle 14 Workspace
+          Smart Task Workspace
         </span>
       </div>
 
@@ -117,7 +119,7 @@ export function LoginView() {
               <span className="px-1.5 py-0.5 rounded bg-zinc-700 font-mono text-[10px]">
                 DEMO
               </span>
-              Continue as Dhanu (Fullstack)
+              Continue as Dhanu (Demo Account)
             </span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>

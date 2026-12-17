@@ -15,7 +15,7 @@ export function CycleView({ issues }: { issues: Issue[] }) {
       {/* Top KPI Row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white rounded-xl border border-zinc-200 p-4">
-          <div className="text-xs text-zinc-500 font-medium">Cycle Completion</div>
+          <div className="text-xs text-zinc-500 font-medium">Completion Rate</div>
           <div className="mt-1.5 text-2xl font-bold font-mono text-zinc-900">{pct}%</div>
           <div className="mt-2 h-1.5 rounded-full bg-zinc-100 overflow-hidden">
             <div className="h-full bg-blue-600 rounded-full" style={{ width: `${pct}%` }} />
@@ -29,9 +29,11 @@ export function CycleView({ issues }: { issues: Issue[] }) {
         </div>
 
         <div className="bg-white rounded-xl border border-zinc-200 p-4">
-          <div className="text-xs text-zinc-500 font-medium">Active PRs</div>
-          <div className="mt-1.5 text-2xl font-bold font-mono text-green-600">{prCount}</div>
-          <div className="mt-1 text-xs text-zinc-500">Linked to issues</div>
+          <div className="text-xs text-zinc-500 font-medium">In Progress</div>
+          <div className="mt-1.5 text-2xl font-bold font-mono text-blue-600">
+            {issues.filter((i) => i.status === "in_progress").length}
+          </div>
+          <div className="mt-1 text-xs text-zinc-500">Currently active</div>
         </div>
 
         <div className="bg-white rounded-xl border border-zinc-200 p-4">
@@ -72,7 +74,7 @@ export function CycleView({ issues }: { issues: Issue[] }) {
         </div>
 
         <div className="bg-white rounded-xl border border-zinc-200 p-5">
-          <h3 className="text-sm font-bold text-zinc-900 mb-4">Workload by Engineer</h3>
+          <h3 className="text-sm font-bold text-zinc-900 mb-4">Workload by Member</h3>
           <div className="space-y-3">
             {MEMBERS.map((member) => {
               const assigned = issues.filter((i) => i.assigneeId === member.id);

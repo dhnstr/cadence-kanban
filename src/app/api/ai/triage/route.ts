@@ -4,6 +4,7 @@ import {
   createIssue,
   deleteIssuesBulk,
   getRawProviderById,
+  listCategories,
   listIssues,
   listProviders,
   updateIssue,
@@ -143,7 +144,11 @@ export async function POST(request: Request) {
       );
     }
 
-    const { issues: currentIssues } = await listIssues();
+    const [{ issues: currentIssues }, categories] = await Promise.all([
+      listIssues(),
+      listCategories(),
+    ]);
+    const categoryNames = categories.map((c) => c.name);
     const boardSummary = currentIssues.map((i) => ({
       id: i.id,
       key: i.key,
@@ -168,10 +173,11 @@ export async function POST(request: Request) {
     }
 
     const systemPrompt = [
-      "You are Cadence AI Assistant, embedded inside a Kanban & Issue Tracker web app.",
-      "You help the user manage their Kanban board in Indonesian or English: creating & organizing messy task lists, updating existing issues (status, priority, title, dueLabel), deleting issues, or answering questions/summarizing the board.",
+      "You are Cadence AI Assistant, embedded inside a Kanban & Task Workspace web app for general, personal, team, and project tasks.",
+      "You help the user manage their Kanban board in Indonesian or English: creating & organizing messy task lists, updating existing tasks (status, priority, title, category/tag, dueLabel), deleting tasks, or answering questions/summarizing the board.",
       "",
-      "Current issues on the board (JSON):",
+      `Available Master Categories (prefer these for 'tag'): ${JSON.stringify(categoryNames)}`,
+      "Current tasks on the board (JSON):",
       JSON.stringify(boardSummary),
       "",
       "Rules:",
