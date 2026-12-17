@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, desc, eq, inArray } from "drizzle-orm";
 import { issuesTable, subtasksTable, commentsTable, providersTable } from "./schema";
 import { SEED_ISSUES } from "./seed";
 import type {
@@ -309,6 +309,38 @@ export async function deleteIssue(id: string): Promise<boolean> {
   }
   const deleted = await db.delete(issuesTable).where(eq(issuesTable.id, id)).returning({ id: issuesTable.id });
   return deleted.length > 0;
+}
+
+export async function deleteIssuesBulk(ids: string[]): Promise<number> {
+  if (ids.length === 0) return 0;
+  const db = getPgDb();
+  if (!db) {
+    const list = readLocalStore();
+    const idSet = new Set(ids);
+    const next = list.filter((i) => !idSet.has(i.id));
+    const removed = list.length - next.length;
+    writeLocalStore(next);
+    return removed;
+  }
+  const deleted = await db
+    .delete(issuesTable)
+    .where(inArray(issuesTable.id, ids))
+    .returning({ id: issuesTable.id });
+  return deleted.length;
+}
+
+export async function deleteAllIssues(): Promise<number> {
+  const db = getPgDb();
+  if (!db) {
+    const list = readLocalStore();
+    const count = list.length;
+    writeLocalStore([]);
+    return count;
+  }
+  const deleted = await db
+    .delete(issuesTable)
+    .returning({ id: issuesTable.id });
+  return deleted.length;
 }
 
 export async function addSubtask(issueId: string, title: string): Promise<Subtask | null> {

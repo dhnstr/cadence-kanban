@@ -11,7 +11,10 @@ import { PrioritySignal } from "./PrioritySignal";
 interface KanbanCardProps {
   issue: Issue;
   isSelected: boolean;
+  isChecked?: boolean;
+  selectionActive?: boolean;
   onSelect: (issue: Issue) => void;
+  onToggleCheck?: (id: string) => void;
   onQuickUpdate?: (id: string, patch: Partial<Issue>) => void;
   onToggleSubtask?: (issueId: string, subtaskId: string, done: boolean) => void;
 }
@@ -28,13 +31,19 @@ const PRIO_ORDER: IssuePriority[] = ["low", "medium", "high", "urgent"];
 export function KanbanCardContent({
   issue,
   isSelected,
+  isChecked = false,
+  selectionActive = false,
   isOverlay = false,
+  onToggleCheck,
   onQuickUpdate,
   onToggleSubtask,
 }: {
   issue: Issue;
   isSelected: boolean;
+  isChecked?: boolean;
+  selectionActive?: boolean;
   isOverlay?: boolean;
+  onToggleCheck?: (id: string) => void;
   onQuickUpdate?: (id: string, patch: Partial<Issue>) => void;
   onToggleSubtask?: (issueId: string, subtaskId: string, done: boolean) => void;
 }) {
@@ -53,17 +62,34 @@ export function KanbanCardContent({
 
   return (
     <div
-      className={`group relative w-full text-left bg-white rounded-lg p-3 select-none transition-[border-color,box-shadow] duration-150 ${
+      className={`group relative w-full text-left bg-white rounded-lg p-3 select-none transition-[border-color,box-shadow,background-color] duration-150 ${
         isOverlay
           ? "border border-zinc-300 shadow-[0_18px_36px_-10px_rgba(24,24,27,0.22)] scale-[1.015] cursor-grabbing"
-          : isSelected
-            ? "border border-zinc-900 shadow-[0_1px_3px_rgba(0,0,0,0.06)] cursor-pointer"
-            : "border border-[#e6e6e3] hover:border-zinc-300 shadow-[0_1px_1px_rgba(0,0,0,0.02)] cursor-grab active:cursor-grabbing"
+          : isChecked
+            ? "border border-zinc-900 bg-zinc-50/70 ring-2 ring-zinc-900/10 cursor-pointer"
+            : isSelected
+              ? "border border-zinc-900 shadow-[0_1px_3px_rgba(0,0,0,0.06)] cursor-pointer"
+              : "border border-[#e6e6e3] hover:border-zinc-300 shadow-[0_1px_1px_rgba(0,0,0,0.02)] cursor-grab active:cursor-grabbing"
       }`}
     >
-      {/* Top line: priority + key + tag/quick-move */}
+      {/* Top line: checkbox + priority + key + tag/quick-move */}
       <div className="flex items-center justify-between gap-2 mb-1.5">
         <div className="flex items-center gap-1.5">
+          {!isOverlay && onToggleCheck && (
+            <input
+              type="checkbox"
+              aria-label={`Select ${issue.key}`}
+              checked={isChecked}
+              onPointerDown={stopDrag}
+              onClick={(e) => e.stopPropagation()}
+              onChange={() => onToggleCheck(issue.id)}
+              className={`w-3.5 h-3.5 rounded accent-zinc-900 cursor-pointer transition-opacity ${
+                isChecked || selectionActive
+                  ? "opacity-100"
+                  : "opacity-0 group-hover:opacity-100 focus:opacity-100"
+              }`}
+            />
+          )}
           <button
             type="button"
             title="Click to cycle priority"
@@ -259,7 +285,10 @@ export function KanbanCardContent({
 export function KanbanCard({
   issue,
   isSelected,
+  isChecked = false,
+  selectionActive = false,
   onSelect,
+  onToggleCheck,
   onQuickUpdate,
   onToggleSubtask,
 }: KanbanCardProps) {
@@ -306,6 +335,9 @@ export function KanbanCard({
       <KanbanCardContent
         issue={issue}
         isSelected={isSelected}
+        isChecked={isChecked}
+        selectionActive={selectionActive}
+        onToggleCheck={onToggleCheck}
         onQuickUpdate={onQuickUpdate}
         onToggleSubtask={onToggleSubtask}
       />

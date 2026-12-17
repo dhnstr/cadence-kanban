@@ -8,11 +8,21 @@ import { SearchableSelect, type SelectOption } from "./SearchableSelect";
 
 interface ListViewProps {
   issues: Issue[];
+  checkedIds: Set<string>;
   onSelect: (issue: Issue) => void;
+  onToggleCheck: (id: string) => void;
+  onToggleAll: () => void;
   onUpdate: (id: string, patch: Partial<Issue>) => Promise<void>;
 }
 
-export function ListView({ issues, onSelect, onUpdate }: ListViewProps) {
+export function ListView({
+  issues,
+  checkedIds,
+  onSelect,
+  onToggleCheck,
+  onToggleAll,
+  onUpdate,
+}: ListViewProps) {
   const statusOptions: SelectOption<IssueStatus>[] = useMemo(
     () => COLUMNS.map((c) => ({ value: c.id, label: c.label, icon: <StatusIcon status={c.id} /> })),
     []
@@ -34,7 +44,16 @@ export function ListView({ issues, onSelect, onUpdate }: ListViewProps) {
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-zinc-200 bg-stone-50 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-              <th className="py-2.5 px-4 w-24">Key</th>
+              <th className="py-2.5 pl-4 pr-2 w-10">
+                <input
+                  type="checkbox"
+                  aria-label="Select all issues"
+                  checked={issues.length > 0 && issues.every((i) => checkedIds.has(i.id))}
+                  onChange={onToggleAll}
+                  className="w-3.5 h-3.5 rounded accent-zinc-900 cursor-pointer"
+                />
+              </th>
+              <th className="py-2.5 px-3 w-24">Key</th>
               <th className="py-2.5 px-4">Title</th>
               <th className="py-2.5 px-4 w-40">Status</th>
               <th className="py-2.5 px-4 w-36">Priority</th>
@@ -52,7 +71,19 @@ export function ListView({ issues, onSelect, onUpdate }: ListViewProps) {
                   onClick={() => onSelect(issue)}
                   className="hover:bg-stone-50 cursor-pointer transition-colors"
                 >
-                  <td className="py-3 px-4 font-mono text-xs font-semibold text-zinc-500">
+                  <td
+                    className="py-3 pl-4 pr-2"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${issue.key}`}
+                      checked={checkedIds.has(issue.id)}
+                      onChange={() => onToggleCheck(issue.id)}
+                      className="w-3.5 h-3.5 rounded accent-zinc-900 cursor-pointer"
+                    />
+                  </td>
+                  <td className="py-3 px-3 font-mono text-xs font-semibold text-zinc-500">
                     {issue.key}
                   </td>
                   <td className="py-3 px-4">

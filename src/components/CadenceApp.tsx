@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { LogIn, Menu, Plus, Search, Sparkles, X } from "lucide-react";
+import { CheckSquare, LogIn, Menu, Plus, Search, Sparkles, Trash2, X } from "lucide-react";
 import type {
   FocusFilter,
   Issue,
@@ -47,6 +47,9 @@ export function CadenceApp({
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showAiAssist, setShowAiAssist] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const currentUserId = currentUser.id;
@@ -179,6 +182,80 @@ export function CadenceApp({
     },
     [issues, showError]
   );
+
+  const handleToggleCheck = useCallback((id: string) => {
+    setCheckedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+    setConfirmDeleteAll(false);
+  }, []);
+
+  const handleToggleAllFiltered = useCallback(() => {
+    const allSelected =
+      filteredIssues.length > 0 &&
+      filteredIssues.every((i) => checkedIds.has(i.id));
+    if (allSelected) {
+      setCheckedIds(new Set());
+    } else {
+      setCheckedIds(new Set(filteredIssues.map((i) => i.id)));
+    }
+    setConfirmDeleteAll(false);
+  }, [filteredIssues, checkedIds]);
+
+  const handleBulkDeleteSelected = useCallback(async () => {
+    const ids = Array.from(checkedIds);
+    if (ids.length === 0) return;
+    const snapshot = issues;
+    const idSet = new Set(ids);
+    setIssues((prev) => prev.filter((i) => !idSet.has(i.id)));
+    if (selectedIssueId && idSet.has(selectedIssueId)) {
+      setSelectedIssueId(null);
+    }
+    setCheckedIds(new Set());
+    setSelectionMode(false);
+
+    try {
+      const res = await fetch("/api/issues", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+      });
+      if (!res.ok) throw new Error("Bulk delete failed");
+      notify(`Deleted ${ids.length} issue${ids.length > 1 ? "s" : ""}.`);
+    } catch {
+      setIssues(snapshot);
+      showError("Failed to delete selected issues.");
+    }
+  }, [checkedIds, issues, selectedIssueId, notify, showError]);
+
+  const handleDeleteAll = useCallback(async () => {
+    if (!confirmDeleteAll) {
+      setConfirmDeleteAll(true);
+      return;
+    }
+    const snapshot = issues;
+    setIssues([]);
+    setSelectedIssueId(null);
+    setCheckedIds(new Set());
+    setSelectionMode(false);
+    setConfirmDeleteAll(false);
+
+    try {
+      const res = await fetch("/api/issues", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ all: true }),
+      });
+      if (!res.ok) throw new Error("Delete all failed");
+      notify("All issues deleted.");
+    } catch {
+      setIssues(snapshot);
+      showError("Failed to delete all issues.");
+    }
+  }, [confirmDeleteAll, issues, notify, showError]);
 
   const handleToggleSubtask = useCallback(
     async (issueId: string, subtaskId: string, done: boolean) => {
@@ -615,13 +692,38 @@ export function CadenceApp({
             })}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowShortcuts(true)}
-            className="hidden md:inline-flex items-center gap-1 font-mono text-[11px] text-zinc-400 hover:text-zinc-700 cursor-pointer shrink-0"
-          >
-            Shortcuts <kbd className="px-1 rounded border border-zinc-200 bg-white">?</kbd>
-          </button>
+          <div className="flex items-center gap-3 shrink-0">
+            {issues.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (selectionMode || checkedIds.size > 0) {
+                    setSelectionMode(false);
+                    setCheckedIds(new Set());
+                    setConfirmDeleteAll(false);
+                  } else {
+                    setSelectionMode(true);
+                  }
+                }}
+                className={`inline-flex items-center gap-1.5 text-xs px-2 py-1 rounded cursor-pointer transition-colors ${
+                  selectionMode || checkedIds.size > 0
+                    ? "bg-zinc-900 text-white font-medium"
+                    : "text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/60"
+                }`}
+              >
+                <CheckSquare className="w-3.5 h-3.5" />
+                {checkedIds.size > 0 ? `${checkedIds.size} selected` : "Select"}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowShortcuts(true)}
+              className="hidden md:inline-flex items-center gap-1 font-mono text-[11px] text-zinc-400 hover:text-zinc-700 cursor-pointer shrink-0"
+            >
+              Shortcuts <kbd className="px-1 rounded border border-zinc-200 bg-white">?</kbd>
+            </button>
+          </div>
         </div>
 
         {/* Workspace Canvas */}
@@ -632,7 +734,10 @@ export function CadenceApp({
                 allIssues={issues}
                 filteredIssues={filteredIssues}
                 selectedIssueId={selectedIssueId}
+                checkedIds={checkedIds}
+                selectionMode={selectionMode}
                 onSelectIssue={(iss) => setSelectedIssueId(iss.id)}
+                onToggleCheck={handleToggleCheck}
                 onReorderLocal={(nextIssues) => setIssues(nextIssues)}
                 onCommitMove={(id, status, position) =>
                   handleUpdateIssue(id, { status, position })
@@ -648,7 +753,10 @@ export function CadenceApp({
             <div key="view-list" className="animate-view-enter">
               <ListView
                 issues={filteredIssues}
+                checkedIds={checkedIds}
                 onSelect={(iss) => setSelectedIssueId(iss.id)}
+                onToggleCheck={handleToggleCheck}
+                onToggleAll={handleToggleAllFiltered}
                 onUpdate={handleUpdateIssue}
               />
             </div>
@@ -732,6 +840,61 @@ export function CadenceApp({
             notify(`Signed in as ${user.name}`);
           }}
         />
+      )}
+
+      {(selectionMode || checkedIds.size > 0) && issues.length > 0 && (
+        <div className="animate-toast-enter fixed bottom-5 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-3 py-2 rounded-xl bg-zinc-900 text-white text-xs shadow-2xl border border-zinc-800">
+          <span className="font-mono font-semibold px-1.5">
+            {checkedIds.size} selected
+          </span>
+
+          <button
+            type="button"
+            onClick={handleToggleAllFiltered}
+            className="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-medium cursor-pointer transition-colors"
+          >
+            {filteredIssues.length > 0 &&
+            filteredIssues.every((i) => checkedIds.has(i.id))
+              ? "Deselect all"
+              : `Select all (${filteredIssues.length})`}
+          </button>
+
+          {checkedIds.size > 0 && (
+            <button
+              type="button"
+              onClick={handleBulkDeleteSelected}
+              className="px-2.5 py-1 rounded-md bg-red-600 hover:bg-red-700 text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Delete ({checkedIds.size})
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleDeleteAll}
+            className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer transition-colors ${
+              confirmDeleteAll
+                ? "bg-red-600 hover:bg-red-700 text-white"
+                : "bg-zinc-800 hover:bg-red-950 text-red-400"
+            }`}
+          >
+            {confirmDeleteAll ? "Confirm delete all?" : "Delete all"}
+          </button>
+
+          <button
+            type="button"
+            aria-label="Exit selection"
+            onClick={() => {
+              setSelectionMode(false);
+              setCheckedIds(new Set());
+              setConfirmDeleteAll(false);
+            }}
+            className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-white cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
       )}
 
       <Toast toast={toast} />

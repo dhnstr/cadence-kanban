@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { createIssue, listIssues } from "@/db/store";
+import {
+  createIssue,
+  deleteAllIssues,
+  deleteIssuesBulk,
+  listIssues,
+} from "@/db/store";
 
 const CreateSchema = z.object({
   title: z.string().min(2).max(200),
@@ -39,5 +44,32 @@ export async function POST(request: Request) {
   } catch (err) {
     console.error("POST /api/issues failed:", err);
     return NextResponse.json({ error: "Failed to create issue" }, { status: 500 });
+  }
+}
+
+const BulkDeleteSchema = z.object({
+  ids: z.array(z.string().min(1)).optional(),
+  all: z.boolean().optional(),
+});
+
+export async function DELETE(request: Request) {
+  try {
+    const body = await request.json();
+    const parsed = BulkDeleteSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid delete payload" }, { status: 400 });
+    }
+    if (parsed.data.all) {
+      const deletedCount = await deleteAllIssues();
+      return NextResponse.json({ deletedCount });
+    }
+    if (parsed.data.ids && parsed.data.ids.length > 0) {
+      const deletedCount = await deleteIssuesBulk(parsed.data.ids);
+      return NextResponse.json({ deletedCount });
+    }
+    return NextResponse.json({ deletedCount: 0 });
+  } catch (err) {
+    console.error("DELETE /api/issues failed:", err);
+    return NextResponse.json({ error: "Failed to delete issues" }, { status: 500 });
   }
 }

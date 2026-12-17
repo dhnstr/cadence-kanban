@@ -32,7 +32,10 @@ interface KanbanBoardProps {
   allIssues: Issue[];
   filteredIssues: Issue[];
   selectedIssueId: string | null;
+  checkedIds: Set<string>;
+  selectionMode: boolean;
   onSelectIssue: (issue: Issue) => void;
+  onToggleCheck: (id: string) => void;
   onReorderLocal: (nextIssues: Issue[]) => void;
   onCommitMove: (id: string, status: IssueStatus, position: number) => void;
   onQuickUpdate: (id: string, patch: Partial<Issue>) => void;
@@ -46,7 +49,10 @@ function KanbanColumn({
   wipLimit,
   issues,
   selectedIssueId,
+  checkedIds,
+  selectionActive,
   onSelectIssue,
+  onToggleCheck,
   onQuickUpdate,
   onToggleSubtask,
   onAddIssue,
@@ -56,7 +62,10 @@ function KanbanColumn({
   wipLimit: number | null;
   issues: Issue[];
   selectedIssueId: string | null;
+  checkedIds: Set<string>;
+  selectionActive: boolean;
   onSelectIssue: (issue: Issue) => void;
+  onToggleCheck: (id: string) => void;
   onQuickUpdate: (id: string, patch: Partial<Issue>) => void;
   onToggleSubtask: (issueId: string, subtaskId: string, done: boolean) => void;
   onAddIssue: () => void;
@@ -100,7 +109,10 @@ function KanbanColumn({
               key={issue.id}
               issue={issue}
               isSelected={selectedIssueId === issue.id}
+              isChecked={checkedIds.has(issue.id)}
+              selectionActive={selectionActive}
               onSelect={onSelectIssue}
+              onToggleCheck={onToggleCheck}
               onQuickUpdate={onQuickUpdate}
               onToggleSubtask={onToggleSubtask}
             />
@@ -123,7 +135,10 @@ export function KanbanBoard({
   allIssues,
   filteredIssues,
   selectedIssueId,
+  checkedIds,
+  selectionMode,
   onSelectIssue,
+  onToggleCheck,
   onReorderLocal,
   onCommitMove,
   onQuickUpdate,
@@ -238,7 +253,10 @@ export function KanbanBoard({
             wipLimit={col.wipLimit}
             issues={filteredIssues.filter((i) => i.status === col.id)}
             selectedIssueId={selectedIssueId}
+            checkedIds={checkedIds}
+            selectionActive={selectionMode || checkedIds.size > 0}
             onSelectIssue={onSelectIssue}
+            onToggleCheck={onToggleCheck}
             onQuickUpdate={onQuickUpdate}
             onToggleSubtask={onToggleSubtask}
             onAddIssue={() => onAddIssueInColumn(col.id)}
