@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { LogIn, Menu, Plus, Search, X } from "lucide-react";
+import { LogIn, Menu, Plus, Search, Sparkles, X } from "lucide-react";
 import type {
   FocusFilter,
   Issue,
@@ -21,6 +21,7 @@ import { AuthModal } from "./AuthModal";
 import { ListView } from "./ListView";
 import { CycleView } from "./CycleView";
 import { SettingsView } from "./SettingsView";
+import { AiAssistModal } from "./AiAssistModal";
 import { Toast, type ToastMessage } from "./Toast";
 
 interface CadenceAppProps {
@@ -44,6 +45,7 @@ export function CadenceApp({
   const [showPalette, setShowPalette] = useState(false);
   const [newIssueStatus, setNewIssueStatus] = useState<IssueStatus | null>(null);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [showAiAssist, setShowAiAssist] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
@@ -278,6 +280,7 @@ export function CadenceApp({
       if (e.key === "Escape") {
         setShowPalette(false);
         setShowShortcuts(false);
+        setShowAiAssist(false);
         setShowAuth(false);
         setNewIssueStatus(null);
         setSelectedIssueId(null);
@@ -558,6 +561,15 @@ export function CadenceApp({
 
             <button
               type="button"
+              onClick={() => setShowAiAssist(true)}
+              className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border border-[#e6e6e3] bg-white text-zinc-800 text-xs font-medium hover:bg-zinc-50 cursor-pointer transition-transform active:scale-[0.98]"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              AI Assist
+            </button>
+
+            <button
+              type="button"
               onClick={() => setNewIssueStatus("backlog")}
               className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-zinc-900 text-white text-xs font-medium hover:bg-zinc-800 cursor-pointer transition-transform active:scale-[0.98]"
             >
@@ -696,6 +708,19 @@ export function CadenceApp({
 
       {showShortcuts && (
         <ShortcutsModal onClose={() => setShowShortcuts(false)} />
+      )}
+
+      {showAiAssist && (
+        <AiAssistModal
+          assigneeId={currentUserId}
+          onClose={() => setShowAiAssist(false)}
+          onOpenSettings={() => setViewMode("settings")}
+          onCreated={(created) => {
+            setIssues((prev) => [...prev, ...created]);
+            setViewMode("board");
+          }}
+          onNotify={notify}
+        />
       )}
 
       {showAuth && (
