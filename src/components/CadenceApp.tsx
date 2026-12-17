@@ -823,9 +823,15 @@ export function CadenceApp({
           assigneeId={currentUserId}
           onClose={() => setShowAiAssist(false)}
           onOpenSettings={() => setViewMode("settings")}
-          onCreated={(created) => {
-            setIssues((prev) => [...prev, ...created]);
-            setViewMode("board");
+          onApplied={({ created, updated, deletedIds }) => {
+            const delSet = new Set(deletedIds);
+            const updMap = new Map(updated.map((u) => [u.id, u]));
+            setIssues((prev) => [
+              ...prev
+                .filter((i) => !delSet.has(i.id))
+                .map((i) => updMap.get(i.id) ?? i),
+              ...created,
+            ]);
           }}
           onNotify={notify}
         />

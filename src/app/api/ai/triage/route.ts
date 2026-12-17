@@ -2,49 +2,66 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
   createIssue,
+  deleteIssuesBulk,
   getRawProviderById,
+  listIssues,
   listProviders,
+  updateIssue,
 } from "@/db/store";
 
-const TriageRequestSchema = z.object({
-  rawText: z.string().min(3).max(8000),
-  mode: z.enum(["preview", "apply"]).default("preview"),
-  assigneeId: z.string().optional(),
-  tasks: z
-    .array(
-      z.object({
-        title: z.string().min(2).max(200),
-        description: z.string().max(2000).default(""),
-        status: z.enum(["backlog", "in_progress", "in_review", "done"]),
-        priority: z.enum(["urgent", "high", "medium", "low"]),
-        tag: z.string().min(1).max(24).default("Core"),
-      })
-    )
-    .optional(),
-});
+const StatusEnum = z.enum(["backlog", "in_progress", "in_review", "done"]);
+const PriorityEnum = z.enum(["urgent", "high", "medium", "low"]);
 
-const AiTaskSchema = z.object({
+const CreateDraftSchema = z.object({
   title: z.string().min(2).max(200),
   description: z.string().max(2000).optional().default(""),
-  status: z
-    .enum(["backlog", "in_progress", "in_review", "done"])
-    .optional()
-    .default("backlog"),
-  priority: z
-    .enum(["urgent", "high", "medium", "low"])
-    .optional()
-    .default("medium"),
+  status: StatusEnum.optional().default("backlog"),
+  priority: PriorityEnum.optional().default("medium"),
   tag: z.string().min(1).max(24).optional().default("Core"),
+  dueLabel: z.string().max(24).optional(),
 });
 
-const AiOutputSchema = z.object({
-  tasks: z.array(AiTaskSchema).min(1).max(25),
+const UpdateDraftSchema = z.object({
+  id: z.string().min(1),
+  key: z.string().min(1),
+  title: z.string().min(2).max(200).optional(),
+  status: StatusEnum.optional(),
+  priority: PriorityEnum.optional(),
+  tag: z.string().min(1).max(24).optional(),
+  dueLabel: z.string().max(24).optional(),
+});
+
+const DeleteDraftSchema = z.object({
+  id: z.string().min(1),
+  key: z.string().min(1),
+  title: z.string().optional().default(""),
+});
+
+const TriageRequestSchema = z.object({
+  rawText: z.string().min(1).max(8000),
+  mode: z.enum(["preview", "apply"]).default("preview"),
+  assigneeId: z.string().optional(),
+  creates: z.array(CreateDraftSchema).optional(),
+  updates: z.array(UpdateDraftSchema).optional(),
+  deletes: z.array(DeleteDraftSchema).optional(),
+});
+
+const AiResponseSchema = z.object({
+  reply: z.string().max(1000).optional().default(""),
+  creates: z.array(CreateDraftSchema).max(25).optional().default([]),
+  updates: z.array(UpdateDraftSchema).max(50).optional().default([]),
+  deletes: z.array(DeleteDraftSchema).max(50).optional().default([]),
 });
 
 function extractJson(text: string): unknown {
   const trimmed = text.trim();
   const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const candidate = fenceMatch ? fenceMatch[1].trim() : trimmed;
+  const firstBrace = candidate.indexOf("{");
+  const lastBrace = candidate.lastIndexOf("}");
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    return JSON.parse(candidate.slice(firstBrace, lastBrace + 1));
+  }
   return JSON.parse(candidate);
 }
 
@@ -54,26 +71,48 @@ export async function POST(request: Request) {
     const parsed = TriageRequestSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: "Please enter at least a few words of tasks to organize." },
+        { error: "Please enter a message or task list." },
         { status: 400 }
       );
     }
 
-    // Apply pre-reviewed tasks directly to Postgres
-    if (parsed.data.mode === "apply" && parsed.data.tasks?.length) {
+    // Apply confirmed changes to Postgres
+    if (parsed.data.mode === "apply") {
       const created = [];
-      for (const t of parsed.data.tasks) {
+      for (const c of parsed.data.creates ?? []) {
         const iss = await createIssue({
-          title: t.title,
-          description: t.description,
-          status: t.status,
-          priority: t.priority,
-          tag: t.tag,
+          title: c.title,
+          description: c.description,
+          status: c.status,
+          priority: c.priority,
+          tag: c.tag,
+          dueLabel: c.dueLabel,
           assigneeId: parsed.data.assigneeId ?? "dhanu",
         });
         created.push(iss);
       }
-      return NextResponse.json({ created }, { status: 201 });
+
+      const updated = [];
+      for (const u of parsed.data.updates ?? []) {
+        const iss = await updateIssue(u.id, {
+          ...(u.title ? { title: u.title } : {}),
+          ...(u.status ? { status: u.status } : {}),
+          ...(u.priority ? { priority: u.priority } : {}),
+          ...(u.tag ? { tag: u.tag } : {}),
+          ...(u.dueLabel ? { dueLabel: u.dueLabel } : {}),
+        });
+        if (iss) updated.push(iss);
+      }
+
+      const deleteIds = (parsed.data.deletes ?? []).map((d) => d.id);
+      if (deleteIds.length > 0) {
+        await deleteIssuesBulk(deleteIds);
+      }
+
+      return NextResponse.json(
+        { created, updated, deletedIds: deleteIds },
+        { status: 200 }
+      );
     }
 
     const providers = await listProviders();
@@ -104,6 +143,17 @@ export async function POST(request: Request) {
       );
     }
 
+    const { issues: currentIssues } = await listIssues();
+    const boardSummary = currentIssues.map((i) => ({
+      id: i.id,
+      key: i.key,
+      title: i.title,
+      status: i.status,
+      priority: i.priority,
+      tag: i.tag,
+      dueLabel: i.dueLabel,
+    }));
+
     const base = rawProvider.baseUrl.replace(/\/+$/, "");
     const chatUrl = base.endsWith("/v1")
       ? `${base}/chat/completions`
@@ -118,13 +168,21 @@ export async function POST(request: Request) {
     }
 
     const systemPrompt = [
-      "You are an expert engineering & productivity task organizer.",
-      "The user will give you a messy, unstructured list of notes or tasks (possibly in Indonesian or English).",
-      "Rewrite each item into a clear, concise, actionable task title (in the same language as the user), add a brief 1-sentence description if helpful, and classify each task into:",
-      "- status: 'backlog' (not started / ideas), 'in_progress' (currently working on), 'in_review' (waiting review/testing), or 'done' (already finished)",
-      "- priority: 'urgent' (broken/blocker/today), 'high', 'medium', or 'low'",
-      "- tag: a short 1-word label (e.g. Bug, Auth, UI, API, Database, DevOps, Personal, Docs)",
-      'Return ONLY valid JSON matching: {"tasks":[{"title":"...","description":"...","status":"backlog","priority":"medium","tag":"Core"}]}',
+      "You are Cadence AI Assistant, embedded inside a Kanban & Issue Tracker web app.",
+      "You help the user manage their Kanban board in Indonesian or English: creating & organizing messy task lists, updating existing issues (status, priority, title, dueLabel), deleting issues, or answering questions/summarizing the board.",
+      "",
+      "Current issues on the board (JSON):",
+      JSON.stringify(boardSummary),
+      "",
+      "Rules:",
+      "- Valid statuses: 'backlog', 'in_progress', 'in_review', 'done'.",
+      "- Valid priorities: 'urgent', 'high', 'medium', 'low'.",
+      "- If the user asks to move/update/finish an existing issue (by key like CAD-152 or by title match), put it in `updates` using its exact `id` and `key`.",
+      "- If the user gives new tasks or a messy list, clean up the wording into clear actionable titles and put them in `creates`.",
+      "- If the user asks to delete/remove existing issues, put them in `deletes` using their exact `id`, `key`, and `title`.",
+      "- If the user asks a question or wants a summary, answer concisely in `reply` (same language as user) and leave `creates`/`updates`/`deletes` empty.",
+      "- Always include a short, helpful `reply` summarizing what you understood.",
+      'Return ONLY valid JSON matching: {"reply":"...","creates":[...],"updates":[...],"deletes":[...]}',
     ].join("\n");
 
     const aiRes = await fetch(chatUrl, {
@@ -162,23 +220,26 @@ export async function POST(request: Request) {
       );
     }
 
-    const validated = AiOutputSchema.safeParse(extractJson(content));
+    const validated = AiResponseSchema.safeParse(extractJson(content));
     if (!validated.success) {
       return NextResponse.json(
-        { error: "AI response was not valid task JSON. Try again." },
+        { error: "AI response was not valid JSON. Try rephrasing." },
         { status: 502 }
       );
     }
 
     return NextResponse.json({
-      tasks: validated.data.tasks,
+      reply: validated.data.reply,
+      creates: validated.data.creates,
+      updates: validated.data.updates,
+      deletes: validated.data.deletes,
       providerName: rawProvider.name,
       model: rawProvider.selectedModel,
     });
   } catch (err) {
     console.error("POST /api/ai/triage failed:", err);
     return NextResponse.json(
-      { error: "Failed to organize tasks with AI." },
+      { error: "Failed to run AI Assistant." },
       { status: 500 }
     );
   }
