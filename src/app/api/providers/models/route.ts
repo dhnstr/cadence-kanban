@@ -78,10 +78,12 @@ export async function POST(request: Request) {
 
     const headers: Record<string, string> = {
       Accept: "application/json",
+      "User-Agent": "Cadence-Kanban/1.0",
     };
     if (apiKey) {
       headers.Authorization = `Bearer ${apiKey}`;
       headers["x-api-key"] = apiKey;
+      headers["anthropic-version"] = "2023-06-01";
     }
 
     let lastStatus = 0;
@@ -96,7 +98,8 @@ export async function POST(request: Request) {
         });
         lastStatus = res.status;
         if (!res.ok) {
-          lastError = `Endpoint returned HTTP ${res.status}`;
+          const text = await res.text().catch(() => "");
+          lastError = `HTTP ${res.status} from ${url}${text ? `: ${text.slice(0, 100)}` : ""}`;
           continue;
         }
         const json = (await res.json()) as unknown;
@@ -104,13 +107,14 @@ export async function POST(request: Request) {
           a.localeCompare(b)
         );
         if (models.length === 0) {
-          lastError = "Connected, but no models were found in response.";
+          lastError = `Connected to ${url}, but no models were found in response.`;
           continue;
         }
         return NextResponse.json({ models, endpoint: url });
       } catch (err) {
-        lastError =
-          err instanceof Error ? err.message : "Network error fetching models.";
+        const e = err as Error & { cause?: { code?: string; message?: string } };
+        const detail = e?.cause?.code || e?.cause?.message || e?.message || "Network error";
+        lastError = `${detail} (${url})`;
       }
     }
 

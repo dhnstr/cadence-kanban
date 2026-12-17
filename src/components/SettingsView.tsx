@@ -48,6 +48,35 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
     [loadedModels]
   );
 
+  const tryBrowserFetchModels = async (rawUrl: string, key: string): Promise<string[] | null> => {
+    const base = rawUrl.trim().replace(/\/+$/, "");
+    const urls = [`${base}/models`];
+    if (!base.endsWith("/v1")) {
+      urls.push(`${base}/v1/models`, `${base}/api/tags`);
+    }
+    const headers: Record<string, string> = { Accept: "application/json" };
+    if (key.trim()) {
+      headers.Authorization = `Bearer ${key.trim()}`;
+      headers["x-api-key"] = key.trim();
+    }
+    for (const u of urls) {
+      try {
+        const r = await fetch(u, { headers });
+        if (!r.ok) continue;
+        const j = (await r.json()) as { data?: Array<{ id?: string }>; models?: Array<{ id?: string; name?: string }> };
+        const list = Array.isArray(j.data)
+          ? j.data.map((m) => m.id ?? "").filter(Boolean)
+          : Array.isArray(j.models)
+            ? j.models.map((m) => m.id ?? m.name ?? "").filter(Boolean)
+            : [];
+        if (list.length > 0) return Array.from(new Set(list)).sort();
+      } catch {
+        // Ignore CORS / network errors
+      }
+    }
+    return null;
+  };
+
   const handleLoadModels = async () => {
     if (!baseUrl.trim()) {
       onNotify("Enter a Base URL first.", "error");
@@ -55,6 +84,17 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
     }
     setLoadingModels(true);
     try {
+      const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.|10\.)/i.test(baseUrl.trim());
+      if (isLocal) {
+        const localModels = await tryBrowserFetchModels(baseUrl, apiKey);
+        if (localModels) {
+          setLoadedModels(localModels);
+          setSelectedModel(localModels[0] ?? "");
+          onNotify(`Loaded ${localModels.length} models from local endpoint.`);
+          return;
+        }
+      }
+
       const res = await fetch("/api/providers/models", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -62,6 +102,13 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
       });
       const data = (await res.json()) as { models?: string[]; error?: string };
       if (!res.ok || !data.models) {
+        const fallback = await tryBrowserFetchModels(baseUrl, apiKey);
+        if (fallback) {
+          setLoadedModels(fallback);
+          setSelectedModel(fallback[0] ?? "");
+          onNotify(`Loaded ${fallback.length} models from endpoint.`);
+          return;
+        }
         onNotify(data.error ?? "Failed to load models.", "error");
         return;
       }
