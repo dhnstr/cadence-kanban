@@ -118,7 +118,6 @@ export async function listIssues(): Promise<{ issues: Issue[]; storage: "postgre
     return { issues: items, storage: "local" };
   }
 
-  await ensurePgSeeded(db);
   const [rows, subs, cmts] = await Promise.all([
     db.select().from(issuesTable).orderBy(asc(issuesTable.position)),
     db.select().from(subtasksTable).orderBy(asc(subtasksTable.position)),
