@@ -1,8 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Loader2, Sparkles, Trash2, X } from "lucide-react";
-import type { Issue, IssuePriority, IssueStatus } from "@/types/kanban";
+import { Calendar, Loader2, Sparkles, Trash2, X } from "lucide-react";
+import type {
+  CalendarEvent,
+  EventType,
+  Issue,
+  IssuePriority,
+  IssueStatus,
+} from "@/types/kanban";
 import { COLUMNS } from "@/types/kanban";
 import { PrioritySignal, StatusIcon } from "./PrioritySignal";
 import { SearchableSelect, type SelectOption } from "./SearchableSelect";
@@ -32,11 +38,29 @@ interface DeleteDraft {
   title: string;
 }
 
+interface EventDraft {
+  title: string;
+  description: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  type: EventType;
+  location: string;
+}
+
+interface DeleteEventDraft {
+  id: string;
+  title: string;
+  date: string;
+}
+
 interface PlanState {
   reply: string;
   creates: CreateDraft[];
   updates: UpdateDraft[];
   deletes: DeleteDraft[];
+  events: EventDraft[];
+  deleteEvents: DeleteEventDraft[];
   providerName?: string;
   model?: string;
 }
@@ -49,6 +73,8 @@ interface AiAssistModalProps {
     created: Issue[];
     updated: Issue[];
     deletedIds: string[];
+    createdEvents: CalendarEvent[];
+    deletedEventIds: string[];
   }) => void;
   onNotify: (text: string, tone?: "success" | "error") => void;
 }
@@ -92,10 +118,12 @@ export function AiAssistModal({
     setLoading(true);
     setError(null);
     try {
+      const now = new Date();
+      const todayDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
       const res = await fetch("/api/ai/triage", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rawText: rawText.trim(), mode: "preview" }),
+        body: JSON.stringify({ rawText: rawText.trim(), mode: "preview", todayDate }),
       });
       const data = (await res.json()) as Partial<PlanState> & { error?: string };
       if (!res.ok) {
@@ -107,6 +135,8 @@ export function AiAssistModal({
         creates: data.creates ?? [],
         updates: data.updates ?? [],
         deletes: data.deletes ?? [],
+        events: data.events ?? [],
+        deleteEvents: data.deleteEvents ?? [],
         providerName: data.providerName,
         model: data.model,
       });
@@ -120,7 +150,9 @@ export function AiAssistModal({
   const totalActions =
     (plan?.creates.length ?? 0) +
     (plan?.updates.length ?? 0) +
-    (plan?.deletes.length ?? 0);
+    (plan?.deletes.length ?? 0) +
+    (plan?.events.length ?? 0) +
+    (plan?.deleteEvents.length ?? 0);
 
   const handleApply = async () => {
     if (!plan || totalActions === 0 || applying) return;
@@ -136,12 +168,16 @@ export function AiAssistModal({
           creates: plan.creates,
           updates: plan.updates,
           deletes: plan.deletes,
+          events: plan.events,
+          deleteEvents: plan.deleteEvents,
         }),
       });
       const data = (await res.json()) as {
         created?: Issue[];
         updated?: Issue[];
         deletedIds?: string[];
+        createdEvents?: CalendarEvent[];
+        deletedEventIds?: string[];
         error?: string;
       };
       if (!res.ok) {
@@ -151,9 +187,11 @@ export function AiAssistModal({
       const created = data.created ?? [];
       const updated = data.updated ?? [];
       const deletedIds = data.deletedIds ?? [];
-      onApplied({ created, updated, deletedIds });
+      const createdEvents = data.createdEvents ?? [];
+      const deletedEventIds = data.deletedEventIds ?? [];
+      onApplied({ created, updated, deletedIds, createdEvents, deletedEventIds });
       onNotify(
-        `Applied: ${created.length} created, ${updated.length} updated, ${deletedIds.length} deleted.`
+        `Applied: ${created.length} tasks, ${updated.length} updates, ${createdEvents.length} events.`
       );
       onClose();
     } finally {
@@ -406,6 +444,46 @@ export function AiAssistModal({
                           {item.tag}
                         </span>
                       </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Calendar Events to Plot */}
+              {plan.events.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-xs font-semibold text-zinc-700 flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5" />
+                    Plot to Calendar ({plan.events.length})
+                  </div>
+                  {plan.events.map((ev, idx) => (
+                    <div
+                      key={`${ev.date}-${ev.startTime}-${idx}`}
+                      className="rounded-lg border border-[#e6e6e3] bg-[#fbfbfa] p-3 flex items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-semibold text-zinc-900">
+                          {ev.title}
+                        </div>
+                        <div className="mt-1 font-mono text-[11px] text-zinc-500">
+                          {ev.date} · {ev.startTime}–{ev.endTime} ·{" "}
+                          <span className="capitalize">{ev.type}</span>
+                          {ev.location ? ` · ${ev.location}` : ""}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPlan((p) =>
+                            p
+                              ? { ...p, events: p.events.filter((_, i) => i !== idx) }
+                              : p
+                          )
+                        }
+                        className="p-1 text-zinc-400 hover:text-red-600 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   ))}
                 </div>

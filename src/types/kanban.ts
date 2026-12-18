@@ -2,7 +2,21 @@ export type IssueStatus = "backlog" | "in_progress" | "in_review" | "done";
 export type IssuePriority = "urgent" | "high" | "medium" | "low";
 export type PrState = "passing" | "approved" | "running" | null;
 export type TeamId = "core" | "api" | "design";
-export type ViewMode = "board" | "list" | "cycle" | "settings";
+export type ViewMode = "board" | "list" | "calendar" | "cycle" | "settings";
+export type EventType = "meeting" | "discussion" | "focus" | "deadline";
+
+export interface CalendarEvent {
+  id: string;
+  userId: string;
+  title: string;
+  description: string;
+  date: string; // YYYY-MM-DD
+  startTime: string; // HH:mm
+  endTime: string; // HH:mm
+  type: EventType;
+  location: string;
+  createdAt: string;
+}
 
 export interface CategoryItem {
   id: string;

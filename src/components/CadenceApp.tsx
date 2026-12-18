@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CheckSquare, LogIn, Menu, Plus, Search, Sparkles, Trash2, X } from "lucide-react";
 import type {
+  CalendarEvent,
   CategoryItem,
+  EventType,
   FocusFilter,
   Issue,
   IssuePriority,
@@ -22,6 +24,7 @@ import { AuthModal } from "./AuthModal";
 import { ListView } from "./ListView";
 import { CycleView } from "./CycleView";
 import { SettingsView } from "./SettingsView";
+import { CalendarView } from "./CalendarView";
 import { AiAssistModal } from "./AiAssistModal";
 import { SearchableSelect } from "./SearchableSelect";
 import { Toast, type ToastMessage } from "./Toast";
@@ -29,6 +32,7 @@ import { Toast, type ToastMessage } from "./Toast";
 interface CadenceAppProps {
   initialIssues: Issue[];
   initialCategories: CategoryItem[];
+  initialEvents: CalendarEvent[];
   storageMode: "postgres" | "local";
   initialUser: SessionUser;
 }
@@ -36,11 +40,13 @@ interface CadenceAppProps {
 export function CadenceApp({
   initialIssues,
   initialCategories,
+  initialEvents,
   storageMode,
   initialUser,
 }: CadenceAppProps) {
   const [issues, setIssues] = useState<Issue[]>(initialIssues);
   const [categories, setCategories] = useState<CategoryItem[]>(initialCategories);
+  const [events, setEvents] = useState<CalendarEvent[]>(initialEvents);
   const [viewMode, setViewMode] = useState<ViewMode>("board");
   const [focusFilter, setFocusFilter] = useState<FocusFilter>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
@@ -282,6 +288,52 @@ export function CadenceApp({
     }
   }, [confirmDeleteAll, issues, notify, showError]);
 
+  const handleCreateEvent = useCallback(
+    async (payload: {
+      title: string;
+      description: string;
+      date: string;
+      startTime: string;
+      endTime: string;
+      type: EventType;
+      location: string;
+    }) => {
+      const res = await fetch("/api/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        showError("Failed to schedule event.");
+        return;
+      }
+      const data = (await res.json()) as { event: CalendarEvent };
+      setEvents((prev) =>
+        [...prev, data.event].sort((a, b) =>
+          `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`)
+        )
+      );
+      notify(`Scheduled "${data.event.title}"`);
+    },
+    [notify, showError]
+  );
+
+  const handleDeleteEvent = useCallback(
+    async (id: string) => {
+      const snapshot = events;
+      setEvents((prev) => prev.filter((e) => e.id !== id));
+      try {
+        const res = await fetch(`/api/events/${id}`, { method: "DELETE" });
+        if (!res.ok) throw new Error("Failed");
+        notify("Event removed.");
+      } catch {
+        setEvents(snapshot);
+        showError("Failed to delete event.");
+      }
+    },
+    [events, notify, showError]
+  );
+
   const handleToggleSubtask = useCallback(
     async (issueId: string, subtaskId: string, done: boolean) => {
       const snapshot = issues;
@@ -403,8 +455,10 @@ export function CadenceApp({
       } else if (e.key === "2") {
         setViewMode("list");
       } else if (e.key === "3") {
-        setViewMode("cycle");
+        setViewMode("calendar");
       } else if (e.key === "4") {
+        setViewMode("cycle");
+      } else if (e.key === "5") {
         setViewMode("settings");
       }
     };
@@ -482,6 +536,7 @@ export function CadenceApp({
           [
             { id: "board", label: "Active Board", count: teamFiltered.length },
             { id: "list", label: "Task List", count: filteredIssues.length },
+            { id: "calendar", label: "Calendar", count: events.length },
             { id: "cycle", label: "Overview", count: null },
             { id: "settings", label: "Settings", count: null },
           ] as const
@@ -628,7 +683,13 @@ export function CadenceApp({
               </span>
               <span className="text-zinc-300 hidden sm:inline">/</span>
               <h1 className="font-semibold text-zinc-900 truncate">
-                {viewMode === "settings" ? "Settings" : "Active Board"}
+                {viewMode === "settings"
+                  ? "Settings"
+                  : viewMode === "calendar"
+                    ? "Calendar"
+                    : viewMode === "cycle"
+                      ? "Overview"
+                      : "Active Board"}
               </h1>
               <span className="font-mono text-[11px] text-zinc-400 hidden md:inline">
                 · {counts.donePct}% done
@@ -643,7 +704,7 @@ export function CadenceApp({
               aria-label="View mode"
               className="hidden sm:flex items-center p-0.5 rounded-md bg-zinc-200/60 text-xs"
             >
-              {(["board", "list", "cycle"] as const).map((mode) => (
+              {(["board", "list", "calendar", "cycle"] as const).map((mode) => (
                 <button
                   key={mode}
                   role="tab"
@@ -820,6 +881,16 @@ export function CadenceApp({
             </div>
           )}
 
+          {viewMode === "calendar" && (
+            <div key="view-calendar" className="animate-view-enter">
+              <CalendarView
+                events={events}
+                onCreateEvent={handleCreateEvent}
+                onDeleteEvent={handleDeleteEvent}
+              />
+            </div>
+          )}
+
           {viewMode === "cycle" && (
             <div key="view-cycle" className="animate-view-enter">
               <CycleView issues={teamFiltered} />
@@ -887,7 +958,13 @@ export function CadenceApp({
           assigneeId={currentUserId}
           onClose={() => setShowAiAssist(false)}
           onOpenSettings={() => setViewMode("settings")}
-          onApplied={({ created, updated, deletedIds }) => {
+          onApplied={({
+            created,
+            updated,
+            deletedIds,
+            createdEvents,
+            deletedEventIds,
+          }) => {
             const delSet = new Set(deletedIds);
             const updMap = new Map(updated.map((u) => [u.id, u]));
             setIssues((prev) => [
@@ -896,6 +973,17 @@ export function CadenceApp({
                 .map((i) => updMap.get(i.id) ?? i),
               ...created,
             ]);
+            if (createdEvents.length > 0 || deletedEventIds.length > 0) {
+              const delEvSet = new Set(deletedEventIds);
+              setEvents((prev) =>
+                [...prev.filter((e) => !delEvSet.has(e.id)), ...createdEvents].sort(
+                  (a, b) =>
+                    `${a.date} ${a.startTime}`.localeCompare(
+                      `${b.date} ${b.startTime}`
+                    )
+                )
+              );
+            }
           }}
           onNotify={notify}
         />

@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
+  createEvent,
   createIssue,
+  deleteEventsBulk,
   deleteIssuesBulk,
   getRawProviderById,
   listCategories,
+  listEvents,
   listIssues,
   listProviders,
   updateIssue,
@@ -39,13 +42,34 @@ const DeleteDraftSchema = z.object({
   title: z.string().optional().default(""),
 });
 
+const EventTypeEnum = z.enum(["meeting", "discussion", "focus", "deadline"]);
+
+const EventDraftSchema = z.object({
+  title: z.string().min(1).max(200),
+  description: z.string().max(2000).optional().default(""),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  startTime: z.string().regex(/^\d{2}:\d{2}$/).optional().default("09:00"),
+  endTime: z.string().regex(/^\d{2}:\d{2}$/).optional().default("10:00"),
+  type: EventTypeEnum.optional().default("meeting"),
+  location: z.string().max(200).optional().default(""),
+});
+
+const DeleteEventDraftSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().optional().default(""),
+  date: z.string().optional().default(""),
+});
+
 const TriageRequestSchema = z.object({
   rawText: z.string().min(1).max(8000),
   mode: z.enum(["preview", "apply"]).default("preview"),
   assigneeId: z.string().optional(),
+  todayDate: z.string().optional(),
   creates: z.array(CreateDraftSchema).optional(),
   updates: z.array(UpdateDraftSchema).optional(),
   deletes: z.array(DeleteDraftSchema).optional(),
+  events: z.array(EventDraftSchema).optional(),
+  deleteEvents: z.array(DeleteEventDraftSchema).optional(),
 });
 
 const AiResponseSchema = z.object({
@@ -53,6 +77,8 @@ const AiResponseSchema = z.object({
   creates: z.array(CreateDraftSchema).max(25).optional().default([]),
   updates: z.array(UpdateDraftSchema).max(50).optional().default([]),
   deletes: z.array(DeleteDraftSchema).max(50).optional().default([]),
+  events: z.array(EventDraftSchema).max(25).optional().default([]),
+  deleteEvents: z.array(DeleteEventDraftSchema).max(25).optional().default([]),
 });
 
 function extractJson(text: string): unknown {
@@ -111,8 +137,29 @@ export async function POST(request: Request) {
         await deleteIssuesBulk(deleteIds);
       }
 
+      const sessionUser = await getSessionUser();
+      const createdEvents = [];
+      for (const ev of parsed.data.events ?? []) {
+        const createdEv = await createEvent({
+          userId: sessionUser.id,
+          title: ev.title,
+          description: ev.description,
+          date: ev.date,
+          startTime: ev.startTime,
+          endTime: ev.endTime,
+          type: ev.type,
+          location: ev.location,
+        });
+        createdEvents.push(createdEv);
+      }
+
+      const deleteEventIds = (parsed.data.deleteEvents ?? []).map((d) => d.id);
+      if (deleteEventIds.length > 0) {
+        await deleteEventsBulk(deleteEventIds, sessionUser.id);
+      }
+
       return NextResponse.json(
-        { created, updated, deletedIds: deleteIds },
+        { created, updated, deletedIds: deleteIds, createdEvents, deletedEventIds: deleteEventIds },
         { status: 200 }
       );
     }
@@ -146,11 +193,13 @@ export async function POST(request: Request) {
     }
 
     const sessionUser = await getSessionUser();
-    const [{ issues: currentIssues }, categories] = await Promise.all([
+    const [{ issues: currentIssues }, categories, currentEvents] = await Promise.all([
       listIssues(),
       listCategories(sessionUser.id),
+      listEvents(sessionUser.id),
     ]);
     const categoryNames = categories.map((c) => c.name);
+    const todayIso = parsed.data.todayDate || new Date().toISOString().slice(0, 10);
     const boardSummary = currentIssues.map((i) => ({
       id: i.id,
       key: i.key,
@@ -159,6 +208,15 @@ export async function POST(request: Request) {
       priority: i.priority,
       tag: i.tag,
       dueLabel: i.dueLabel,
+    }));
+    const calendarSummary = currentEvents.map((e) => ({
+      id: e.id,
+      title: e.title,
+      date: e.date,
+      startTime: e.startTime,
+      endTime: e.endTime,
+      type: e.type,
+      location: e.location,
     }));
 
     const base = rawProvider.baseUrl.replace(/\/+$/, "");
@@ -175,22 +233,27 @@ export async function POST(request: Request) {
     }
 
     const systemPrompt = [
-      "You are Cadence AI Assistant, embedded inside a Kanban & Task Workspace web app for general, personal, team, and project tasks.",
-      "You help the user manage their Kanban board in Indonesian or English: creating & organizing messy task lists, updating existing tasks (status, priority, title, category/tag, dueLabel), deleting tasks, or answering questions/summarizing the board.",
+      "You are Cadence AI Assistant, embedded inside a Kanban, Task & Calendar Workspace web app for general, personal, team, and project productivity.",
+      "You help the user manage BOTH their Kanban board AND their Calendar schedule in Indonesian or English: creating & organizing messy task lists, updating existing tasks, deleting tasks, plotting meetings/discussions/focus blocks/deadlines into the Calendar, or answering questions/summarizing.",
       "",
-      `Available Master Categories (prefer these for 'tag'): ${JSON.stringify(categoryNames)}`,
+      `Today's date (YYYY-MM-DD): ${todayIso}`,
+      `Available Master Categories (prefer these for task 'tag'): ${JSON.stringify(categoryNames)}`,
       "Current tasks on the board (JSON):",
       JSON.stringify(boardSummary),
+      "Current scheduled calendar events (JSON):",
+      JSON.stringify(calendarSummary),
       "",
       "Rules:",
-      "- Valid statuses: 'backlog', 'in_progress', 'in_review', 'done'.",
-      "- Valid priorities: 'urgent', 'high', 'medium', 'low'.",
-      "- If the user asks to move/update/finish an existing issue (by key like CAD-152 or by title match), put it in `updates` using its exact `id` and `key`.",
+      "- Valid task statuses: 'backlog', 'in_progress', 'in_review', 'done'.",
+      "- Valid task priorities: 'urgent', 'high', 'medium', 'low'.",
+      "- Valid calendar event types: 'meeting', 'discussion', 'focus', 'deadline'.",
+      "- If the user asks to schedule/plot a meeting, discussion, reminder, focus session, or deadline (e.g. 'besok jam 10 meeting', 'senin jam 14:00 diskusi'), compute the exact YYYY-MM-DD date relative to Today's date, 24h HH:mm startTime/endTime (default 1 hour if end not given), and put it in `events`.",
+      "- If the user asks to cancel/remove a scheduled calendar event, put it in `deleteEvents` using its exact `id`, `title`, and `date`.",
+      "- If the user asks to move/update/finish an existing task, put it in `updates` using its exact `id` and `key`.",
       "- If the user gives new tasks or a messy list, clean up the wording into clear actionable titles and put them in `creates`.",
-      "- If the user asks to delete/remove existing issues, put them in `deletes` using their exact `id`, `key`, and `title`.",
-      "- If the user asks a question or wants a summary, answer concisely in `reply` (same language as user) and leave `creates`/`updates`/`deletes` empty.",
+      "- If the user asks to delete existing tasks, put them in `deletes` using their exact `id`, `key`, and `title`.",
       "- Always include a short, helpful `reply` summarizing what you understood.",
-      'Return ONLY valid JSON matching: {"reply":"...","creates":[...],"updates":[...],"deletes":[...]}',
+      'Return ONLY valid JSON matching: {"reply":"...","creates":[...],"updates":[...],"deletes":[...],"events":[...],"deleteEvents":[...]}',
     ].join("\n");
 
     const aiRes = await fetch(chatUrl, {
@@ -241,6 +304,8 @@ export async function POST(request: Request) {
       creates: validated.data.creates,
       updates: validated.data.updates,
       deletes: validated.data.deletes,
+      events: validated.data.events,
+      deleteEvents: validated.data.deleteEvents,
       providerName: rawProvider.name,
       model: rawProvider.selectedModel,
     });

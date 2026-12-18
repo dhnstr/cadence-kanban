@@ -3,11 +3,13 @@ import path from "node:path";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
-import { issuesTable, subtasksTable, commentsTable, providersTable, categoriesTable } from "./schema";
+import { issuesTable, subtasksTable, commentsTable, providersTable, categoriesTable, eventsTable } from "./schema";
 import { SEED_ISSUES } from "./seed";
 import type {
+  CalendarEvent,
   CategoryItem,
   Comment,
+  EventType,
   Issue,
   IssuePriority,
   IssueStatus,
@@ -742,4 +744,143 @@ export async function deleteCategory(id: string, userId: string): Promise<boolea
     .where(and(eq(categoriesTable.id, id), eq(categoriesTable.userId, userId)))
     .returning({ id: categoriesTable.id });
   return deleted.length > 0;
+}
+
+// --- Calendar Events ---
+
+const EVENTS_FILE = path.join(DATA_DIR, "events.json");
+let memoryEvents: CalendarEvent[] | null = null;
+
+function readLocalEvents(): CalendarEvent[] {
+  if (memoryEvents) return memoryEvents;
+  try {
+    if (fs.existsSync(EVENTS_FILE)) {
+      memoryEvents = JSON.parse(fs.readFileSync(EVENTS_FILE, "utf8")) as CalendarEvent[];
+      return memoryEvents;
+    }
+  } catch {
+    // ignore
+  }
+  memoryEvents = [];
+  return memoryEvents;
+}
+
+function writeLocalEvents(list: CalendarEvent[]): void {
+  memoryEvents = list;
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(EVENTS_FILE, JSON.stringify(list, null, 2), "utf8");
+  } catch {
+    // ignore
+  }
+}
+
+export async function listEvents(userId: string): Promise<CalendarEvent[]> {
+  const db = getPgDb();
+  if (!db) {
+    return readLocalEvents()
+      .filter((e) => e.userId === userId)
+      .sort((a, b) => `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`));
+  }
+
+  const rows = await db
+    .select()
+    .from(eventsTable)
+    .where(eq(eventsTable.userId, userId))
+    .orderBy(asc(eventsTable.date), asc(eventsTable.startTime));
+
+  return rows.map((r) => ({
+    id: r.id,
+    userId: r.userId,
+    title: r.title,
+    description: r.description,
+    date: r.date,
+    startTime: r.startTime,
+    endTime: r.endTime,
+    type: r.type as EventType,
+    location: r.location,
+    createdAt: r.createdAt.toISOString(),
+  }));
+}
+
+export async function createEvent(input: {
+  userId: string;
+  title: string;
+  description?: string;
+  date: string;
+  startTime?: string;
+  endTime?: string;
+  type?: EventType;
+  location?: string;
+}): Promise<CalendarEvent> {
+  const id = `evt-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  const createdAt = new Date().toISOString();
+  const item: CalendarEvent = {
+    id,
+    userId: input.userId,
+    title: input.title.trim(),
+    description: input.description?.trim() ?? "",
+    date: input.date.trim(),
+    startTime: input.startTime?.trim() || "09:00",
+    endTime: input.endTime?.trim() || "10:00",
+    type: input.type ?? "meeting",
+    location: input.location?.trim() ?? "",
+    createdAt,
+  };
+
+  const db = getPgDb();
+  if (!db) {
+    const list = readLocalEvents();
+    list.push(item);
+    writeLocalEvents(list);
+    return item;
+  }
+
+  await db.insert(eventsTable).values({
+    id: item.id,
+    userId: item.userId,
+    title: item.title,
+    description: item.description,
+    date: item.date,
+    startTime: item.startTime,
+    endTime: item.endTime,
+    type: item.type,
+    location: item.location,
+  });
+
+  return item;
+}
+
+export async function deleteEvent(id: string, userId: string): Promise<boolean> {
+  const db = getPgDb();
+  if (!db) {
+    const list = readLocalEvents();
+    const next = list.filter((e) => !(e.id === id && e.userId === userId));
+    if (next.length === list.length) return false;
+    writeLocalEvents(next);
+    return true;
+  }
+  const deleted = await db
+    .delete(eventsTable)
+    .where(and(eq(eventsTable.id, id), eq(eventsTable.userId, userId)))
+    .returning({ id: eventsTable.id });
+  return deleted.length > 0;
+}
+
+export async function deleteEventsBulk(ids: string[], userId: string): Promise<number> {
+  if (ids.length === 0) return 0;
+  const db = getPgDb();
+  if (!db) {
+    const list = readLocalEvents();
+    const idSet = new Set(ids);
+    const next = list.filter((e) => !(e.userId === userId && idSet.has(e.id)));
+    const removed = list.length - next.length;
+    writeLocalEvents(next);
+    return removed;
+  }
+  const deleted = await db
+    .delete(eventsTable)
+    .where(and(eq(eventsTable.userId, userId), inArray(eventsTable.id, ids)))
+    .returning({ id: eventsTable.id });
+  return deleted.length;
 }

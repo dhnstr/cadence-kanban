@@ -64,3 +64,16 @@ export const categoriesTable = pgTable("categories", {
   color: text("color").notNull().default("#52525B"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const eventsTable = pgTable("events", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().default("dhanu"),
+  title: text("title").notNull(),
+  description: text("description").notNull().default(""),
+  date: text("date").notNull(),
+  startTime: text("start_time").notNull().default("09:00"),
+  endTime: text("end_time").notNull().default("10:00"),
+  type: text("type").notNull().default("meeting"),
+  location: text("location").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
