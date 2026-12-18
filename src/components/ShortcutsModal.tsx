@@ -4,8 +4,8 @@ import { X } from "lucide-react";
 
 const SHORTCUTS = [
   { key: "Ctrl K / ⌘ K", desc: "Open command palette & fuzzy search" },
-  { key: "C", desc: "Create a new issue" },
-  { key: "1 / 2 / 3", desc: "Switch between Board, List, and Cycle views" },
+  { key: "Ctrl N / ⌘ N", desc: "Create a new task" },
+  { key: "1 – 5", desc: "Switch Board, List, Calendar, Overview, Settings" },
   { key: "?", desc: "Toggle this keyboard shortcuts modal" },
   { key: "Esc", desc: "Close active drawer, modal, or palette" },
 ];

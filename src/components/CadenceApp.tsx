@@ -424,6 +424,12 @@ export function CadenceApp({
         return;
       }
 
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "n") {
+        e.preventDefault();
+        setNewIssueStatus("backlog");
+        return;
+      }
+
       const target = e.target as HTMLElement | null;
       const inInput =
         target?.tagName === "INPUT" ||
@@ -442,12 +448,9 @@ export function CadenceApp({
         return;
       }
 
-      if (inInput) return;
+      if (inInput || e.ctrlKey || e.metaKey || e.altKey) return;
 
-      if (e.key.toLowerCase() === "c") {
-        e.preventDefault();
-        setNewIssueStatus("backlog");
-      } else if (e.key === "?") {
+      if (e.key === "?") {
         e.preventDefault();
         setShowShortcuts((v) => !v);
       } else if (e.key === "1") {
