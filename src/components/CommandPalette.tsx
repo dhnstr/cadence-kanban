@@ -94,20 +94,6 @@ export function CommandPalette({
           onClose();
         },
       });
-
-      list.push({
-        id: "copy-branch",
-        label: `${target.key}: Copy Git branch name`,
-        shortcut: "B",
-        run: () => {
-          const slug = `feat/${target.key.toLowerCase()}-${target.title
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, "-")
-            .slice(0, 24)}`;
-          navigator.clipboard?.writeText(slug).catch(() => {});
-          onClose();
-        },
-      });
     }
 
     return list;

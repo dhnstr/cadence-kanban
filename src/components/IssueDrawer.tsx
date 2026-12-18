@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { X, Trash2, Plus, Check, GitBranch } from "lucide-react";
+import { X, Trash2, Plus } from "lucide-react";
 import type { CategoryItem, Issue, IssuePriority, IssueStatus } from "@/types/kanban";
 import { COLUMNS, MEMBERS } from "@/types/kanban";
 import type { SessionUser } from "@/lib/auth";
@@ -37,15 +37,9 @@ export function IssueDrawer({
   const [description, setDescription] = useState(issue.description);
   const [newSubtask, setNewSubtask] = useState("");
   const [commentBody, setCommentBody] = useState("");
-  const [copiedBranch, setCopiedBranch] = useState(false);
 
   const doneSubs = issue.subtasks.filter((s) => s.done).length;
   const totalSubs = issue.subtasks.length;
-  const branchSlug = `feat/${issue.key.toLowerCase()}-${issue.title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "")
-    .slice(0, 28)}`;
 
   const memberList = useMemo(() => {
     const exists = MEMBERS.some((m) => m.id === currentUser.id);
@@ -114,16 +108,6 @@ export function IssueDrawer({
     [allIssues, issue.id]
   );
 
-  const handleCopyBranch = async () => {
-    try {
-      await navigator.clipboard.writeText(branchSlug);
-      setCopiedBranch(true);
-      setTimeout(() => setCopiedBranch(false), 1800);
-    } catch {
-      // Clipboard unavailable
-    }
-  };
-
   return (
     <div
       className="pointer-events-none fixed inset-y-0 right-0 z-40 flex justify-end w-full sm:w-auto"
@@ -153,26 +137,8 @@ export function IssueDrawer({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={handleCopyBranch}
-              title="Copy Git branch name"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-zinc-200 text-xs font-mono text-zinc-600 hover:bg-zinc-50 cursor-pointer transition-transform active:scale-[0.98]"
-            >
-              {copiedBranch ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-green-600" />
-                  Copied
-                </>
-              ) : (
-                <>
-                  <GitBranch className="w-3.5 h-3.5" />
-                  Branch
-                </>
-              )}
-            </button>
-            <button
-              type="button"
               onClick={() => onDelete(issue.id)}
-              title="Delete issue"
+              title="Delete task"
               className="p-1.5 rounded-md text-zinc-400 hover:text-red-600 hover:bg-red-50 cursor-pointer transition-colors"
             >
               <Trash2 className="w-4 h-4" />
